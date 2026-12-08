@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Added SnowyShot for Figma (`apps/figma-plugin`): offline import of HTML files, website ZIPs, pasted HTML and `.snowyshot` archives into native Figma layers through the shared SnowyEngine, with cancel and rollback, font fallback and mapping, and a compact light/dark UI. Not yet verified in Figma Desktop.
+- Added `@snowyshot/engine/native` (`toNativeScene`) and `convert({ includeFields: true })` for the plugin's adapter.
+- Added `dev:figma`, `build:figma`, `zip:figma`, `typecheck:figma`, `test:figma*`, `benchmark:figma`, `build:all` and `test:all`.
+
 ## 0.1.0
 
 - Added the Chromium MV3 extension and SnowyEngine’s local design capture pipeline.

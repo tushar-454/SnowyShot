@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0;url=http://127.0.0.1:__CANARY__/meta-refresh">
+<title>Hostile page</title>
+<base href="http://127.0.0.1:__CANARY__/base/">
+<link rel="stylesheet" href="http://127.0.0.1:__CANARY__/remote.css">
+<link rel="preload" href="http://127.0.0.1:__CANARY__/preload" as="fetch">
+<style>
+  @import url("http://127.0.0.1:__CANARY__/import.css");
+  @font-face { font-family: Remote; src: url("http://127.0.0.1:__CANARY__/font.woff2"); }
+  body { margin: 0; font-family: Remote, sans-serif; background: url("http://127.0.0.1:__CANARY__/bg.png"); }
+  .a { background-image: image-set(url("http://127.0.0.1:__CANARY__/set.png") 1x); width: 100px; height: 40px; }
+  .b { cursor: url("http://127.0.0.1:__CANARY__/cursor.png"), auto; list-style: url("http://127.0.0.1:__CANARY__/list.png"); }
+  .c { behavior: url(http://127.0.0.1:__CANARY__/x.htc); -moz-binding: url("http://127.0.0.1:__CANARY__/x.xml#x"); }
+  .d::before { content: url("http://127.0.0.1:__CANARY__/content.png"); }
+  h1 { color: #123456; font-size: 32px; }
+</style>
+<script>window.__pwned = 1; fetch("http://127.0.0.1:__CANARY__/script-fetch"); parent.postMessage({ pwned: true }, "*");</script>
+</head>
+<body onload="fetch('http://127.0.0.1:__CANARY__/onload')">
+  <h1 id="title" onclick="alert(1)">Visible heading</h1>
+  <p class="a b c d" style="background:url('http://127.0.0.1:__CANARY__/inline.png');width:expression(alert(1))">Paragraph stays</p>
+  <img src="http://127.0.0.1:__CANARY__/img.png" onerror="fetch('http://127.0.0.1:__CANARY__/onerror')" alt="remote">
+  <img srcset="http://127.0.0.1:__CANARY__/a.png 1x, http://127.0.0.1:__CANARY__/b.png 2x" alt="srcset">
+  <iframe src="http://127.0.0.1:__CANARY__/frame" srcdoc="<script>parent.postMessage('x','*')</script>"></iframe>
+  <object data="http://127.0.0.1:__CANARY__/object"></object>
+  <embed src="http://127.0.0.1:__CANARY__/embed">
+  <video src="http://127.0.0.1:__CANARY__/video.mp4" poster="http://127.0.0.1:__CANARY__/poster.png"></video>
+  <audio src="http://127.0.0.1:__CANARY__/audio.mp3"></audio>
+  <form action="http://127.0.0.1:__CANARY__/form" method="post"><input name="x" value="y"><button formaction="http://127.0.0.1:__CANARY__/formaction">Go</button></form>
+  <a href="javascript:fetch('http://127.0.0.1:__CANARY__/js-href')">link</a>
+  <svg width="80" height="40" onload="fetch('http://127.0.0.1:__CANARY__/svg-onload')">
+    <script>fetch("http://127.0.0.1:__CANARY__/svg-script")</script>
+    <image href="http://127.0.0.1:__CANARY__/svg-image.png" width="40" height="40"/>
+    <use href="http://127.0.0.1:__CANARY__/sprite.svg#icon"/>
+    <foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml"><img src="http://127.0.0.1:__CANARY__/fo.png"></div></foreignObject>
+    <animate attributeName="href" to="javascript:alert(1)"/>
+    <rect width="80" height="40" fill="#e11"/>
+  </svg>
+  <math><mi xlink:href="javascript:alert(1)">x</mi></math>
+  <template><img src="http://127.0.0.1:__CANARY__/template.png"></template>
+  <noscript><img src="http://127.0.0.1:__CANARY__/noscript.png"></noscript>
+  <button style="background:url(http://127.0.0.1:__CANARY__/btn.png)">Click</button>
+  <div style="position:fixed;inset:0;background:url(//127.0.0.1:__CANARY__/protocol-relative.png)"></div>
+  <div style="background:url(file:///etc/passwd)"></div>
+  <div style="background:url(chrome-extension://abc/x.png)"></div>
+  <div style="background:url(ftp://127.0.0.1:__CANARY__/ftp.png)"></div>
+</body>
+</html>

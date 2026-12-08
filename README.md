@@ -11,6 +11,14 @@ Use Node.js 24 LTS and the pnpm version pinned in package.json.
 
 Open **Extensions** in Chrome (chrome://extensions) or Brave (brave://extensions). Enable **Developer mode**, choose **Load unpacked**, and select **apps/extension/.output/chrome-mv3**. Use **pnpm dev** for automatic rebuilding. Run **pnpm zip** to produce **apps/extension/.output/snowyshot-0.1.0-chrome.zip**.
 
+## SnowyShot for Figma (plugin)
+
+A native Figma plugin imports a local `index.html`, website ZIP, pasted HTML or `.snowyshot` archive as editable layers. It runs offline inside Figma with no extension, clipboard, server or account, and declares no network access.
+
+    pnpm build:figma
+
+In Figma Desktop choose **Plugins → Development → Import plugin from manifest…** and select **apps/figma-plugin/dist/manifest.json**. Drop an HTML file onto the plugin. Page scripts are removed rather than executed. URL import is not offered because the plugin has no network access. See [Architecture](docs/FIGMA_PLUGIN_ARCHITECTURE.md), [Testing](docs/FIGMA_PLUGIN_TESTING.md) (including what is not verified in real Figma) and [Release](docs/FIGMA_PLUGIN_RELEASE.md).
+
 ## Capture an offline local page
 
 1. Open the extension’s **Details** and enable **Allow access to file URLs**.
@@ -45,13 +53,16 @@ Capture works offline. Figma may need its own connectivity and fonts.
 
 ## Development
 
-| Command                                                                  | Purpose                                         |
-| ------------------------------------------------------------------------ | ----------------------------------------------- |
-| pnpm dev, pnpm build, pnpm zip                                           | Develop, build, and package the MV3 extension.  |
-| pnpm lint, pnpm lint:fix, pnpm format, pnpm format:check, pnpm typecheck | Static checks and formatting.                   |
-| pnpm test, pnpm test:unit, pnpm test:integration                         | Run Vitest suites.                              |
-| pnpm test:e2e, pnpm test:offline, pnpm test:visual, pnpm benchmark       | Run Playwright against the unpacked build.      |
-| pnpm check, pnpm clean                                                   | Run local code gates or remove generated files. |
+| Command                                                                  | Purpose                                                   |
+| ------------------------------------------------------------------------ | --------------------------------------------------------- |
+| pnpm dev, pnpm build, pnpm zip                                           | Develop, build, and package the MV3 extension.            |
+| pnpm lint, pnpm lint:fix, pnpm format, pnpm format:check, pnpm typecheck | Static checks and formatting.                             |
+| pnpm test, pnpm test:unit, pnpm test:integration                         | Run Vitest suites.                                        |
+| pnpm test:e2e, pnpm test:offline, pnpm test:visual, pnpm benchmark       | Run Playwright against the unpacked build.                |
+| pnpm check, pnpm clean                                                   | Run local code gates or remove generated files.           |
+| pnpm dev:figma, build:figma, zip:figma, typecheck:figma                  | Develop, build, package and type-check the Figma plugin.  |
+| pnpm test:figma, test:figma:e2e, test:figma:offline, test:figma:visual   | Figma plugin unit, browser, offline and visual suites.    |
+| pnpm benchmark:figma, build:all, test:all                                | Plugin benchmark; build or test the extension and plugin. |
 
 Run **pnpm exec playwright install chromium** before browser tests. See [Testing](docs/TESTING.md), [Release](docs/RELEASE.md), and [Implementation](docs/IMPLEMENTATION.md) for the verification matrix and observed results.
 

@@ -1,0 +1,91 @@
+# SnowyShot for Figma: implementation record
+
+Status: implemented and tested against a mock Figma API in Chrome. **Not verified in Figma Desktop.**
+
+## Decisions
+
+- **One engine.** The plugin adds `toNativeScene` (`@snowyshot/engine/native`) and `convert({ includeFields: true })` to `packages/snowy-engine`; the Figma importer consumes that scene. No second converter exists. The extension's behavior and root commands are unchanged (extension e2e, offline and visual suites were re-run and passed with `SNOWY_CDP_INSTALL=1`).
+- **Render in a sandboxed frame, not the plugin document.** Figma's UI iframe has a null origin, so a parent cannot read a same-document child. The engine bundle runs inside an `allow-scripts`, no-`allow-same-origin` frame under a nonce CSP and returns its result over a private `MessagePort`. The UI validates everything it receives.
+- **Page scripts are never executed.** DOMPurify strips them. Only SnowyShot's own nonce-matched frame script runs.
+- **URL import omitted.** The manifest declares `allowedDomains: ["none"]`. See the architecture doc. There is no URL button.
+- **Dynamic page access.** `documentAccess: "dynamic-page"`, so async setters are used and the target page is captured when the import starts.
+- **Auto-import by default**, with a review screen when disabled. Design-system outputs (color styles, text styles, variables, components) are off by default and variant-free.
+- **Manifest `id`** is the placeholder `snowyshot-local-dev`, not a published ID. Acceptance by Figma Desktop is unverified.
+
+## Checklist against the brief
+
+| Item                                                                   | State                                                                                                                           |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| HTML upload and drag-drop                                              | Done; tested in browser harness                                                                                                 |
+| Website ZIP with page picker                                           | Done; tested                                                                                                                    |
+| Pasted HTML                                                            | Done; tested                                                                                                                    |
+| `.snowyshot` archives                                                  | Done; tested through `ImportSession` (integration). No browser-level UI test                                                    |
+| URL import                                                             | Deliberately omitted; documented                                                                                                |
+| Offline, no network, no extension, clipboard or server                 | Done; canary server hit count asserted 0; manifest asserted                                                                     |
+| Untrusted HTML: sanitize, sandbox, CSP, no eval                        | Done; hostile fixture and CSP-containment spec                                                                                  |
+| Typed, job-scoped, chunked messaging; no `figma` in UI, no DOM in main | Done; forged and malformed message spec; `code.js` scanned for DOM/eval/network APIs                                            |
+| Tracked output, cancel, rollback, original page                        | Done against the mock (gated cancel at fonts and vectors; failure at the final step)                                            |
+| Fonts: match, fallback, mapping UI, Bangla                             | Done; matching verified against the mock font list only                                                                         |
+| Optional styles, variables, components                                 | Implemented; unit/integration coverage only. No browser test                                                                    |
+| Premium compact UI, light/dark, 4px grid                               | Done; screenshots reviewed at three sizes. Real Figma theme variables unverified                                                |
+| Progress, cancel, summary, actionable errors                           | Done                                                                                                                            |
+| Fidelity target about 98%                                              | Scene metric 97.8% to 99.9% on six fixtures (below). Not a Figma rendering measure                                              |
+| Benchmarks                                                             | Done against the mock                                                                                                           |
+| Docs                                                                   | This file, architecture, testing, release, plus README, ARCHITECTURE, AGENTS, CHANGELOG, PRIVACY, SECURITY, third-party notices |
+| Real Figma verification                                                | **Not done**                                                                                                                    |
+
+## Results (this machine: Node 24.20.0, Google Chrome via Playwright, Linux)
+
+- `pnpm check` (format, lint, typecheck for extension, plugin and tests, Vitest, Knip): passed. Vitest: 12 files, 141 tests.
+- Plugin Playwright, `playwright.figma.config.ts`: see the table below.
+- Extension regression with `SNOWY_BROWSER=/usr/bin/google-chrome SNOWY_CDP_INSTALL=1`: e2e 4/4, offline 1/1, visual 1/1. The extension benchmark was not re-run.
+
+### Scene fidelity (auto layout off, pixelmatch threshold 0.1, pass at 0.97)
+
+| Fixture        | Similarity |
+| -------------- | ---------: |
+| landing.html   |     0.9964 |
+| offline.html   |     0.9776 |
+| pricing.html   |     0.9976 |
+| dashboard.html |     0.9962 |
+| form.html      |     0.9985 |
+| dark.html      |     0.9993 |
+
+This compares the importer's layer geometry, redrawn as HTML, with the page. It says nothing about how Figma draws those layers. The 98% target is therefore **not demonstrated** for real Figma output. The lowest score, `offline.html`, is the SVG fixture; see limitations.
+
+### Benchmark (mock Figma, no layout or painting; one run, noisy)
+
+| Case                | Layers | Wall time |
+| ------------------- | -----: | --------: |
+| landing.html        |     42 |     1.2 s |
+| dashboard.html      |     75 |     1.5 s |
+| 100 synthetic cards |    503 |     2.2 s |
+| 400 synthetic cards |  2,003 |     4.9 s |
+
+Raw output: `test-results/figma-benchmark/results.json`. Figma's own layer creation cost is not included.
+
+### Build sizes
+
+`code.js` 128 KB, `ui.html` 3.57 MB (React, the frame bundle and gzip-compressed Noto fonts inlined).
+
+## Issues found and fixed during verification
+
+- ZIP bombs were reported as "damaged" because fflate swallows callback errors; truncated archives were accepted; `../` paths from subdirectory pages were rejected; HTML renamed `.png` was accepted as an image; `.snowyshot` text came back empty (Kiwi `textData.characters`). All fixed with tests.
+- Dark page backgrounds produced a white root frame. Fixed in the frame entry.
+- Conversion report overlapped the action buttons at 340 px wide, and the ZIP picker description was truncated. Fixed after reviewing screenshots.
+
+## Known limitations
+
+- **Figit drops SVG shapes filled with `url(#gradient)`** and keeps `preserveAspectRatio="none"` SVGs at their viewBox size. This is why `offline.html` scores lowest. It is an engine limitation shared with the extension.
+- Many boxes are flattened to rectangles by the converter, so frame counts are lower than the DOM suggests.
+- Page JavaScript is not run; script-built layouts import as their static markup.
+- Web fonts are not fetched. Text uses the page's font if Figma has it, a mapped or fallback font otherwise; line breaks can differ.
+- Individual layers that fail in the Plugin API become a hidden "(not imported)" frame with a warning.
+
+## Unverified (needs Figma Desktop)
+
+Plugin loads from the manifest with the placeholder `id`; UI iframe sandbox behavior; font list and loading; `createImage`, `setVectorNetworkAsync` position and size; gradient transform handedness; text auto-resize with substituted fonts; auto layout output; viewport zoom and selection; clientStorage persistence; real theme variables. Steps are in [FIGMA_PLUGIN_TESTING.md](FIGMA_PLUGIN_TESTING.md). Verifying through the Figma MCP would modify a Figma account and was not done without permission.
+
+## Running it
+
+See [FIGMA_PLUGIN_TESTING.md](FIGMA_PLUGIN_TESTING.md) for commands and environment variables, and [FIGMA_PLUGIN_RELEASE.md](FIGMA_PLUGIN_RELEASE.md) for install and packaging.

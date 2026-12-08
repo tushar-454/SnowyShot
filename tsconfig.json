@@ -7,11 +7,16 @@
     "jsx": "react-jsx",
     "skipLibCheck": true,
     "noEmit": true,
+    "paths": {
+      "@snowyshot/engine": ["./packages/snowy-engine/src/index.ts"],
+      "@snowyshot/engine/*": ["./packages/snowy-engine/src/*.ts"]
+    },
     "types": ["node", "chrome"],
     "typeRoots": [
       "./node_modules/@types",
       "./apps/extension/node_modules/@types"
     ]
   },
-  "include": ["packages/**/*.ts", "tests/**/*.ts", "*.ts"]
+  "include": ["packages/**/*.ts", "tests/**/*.ts", "*.ts"],
+  "exclude": ["tests/figma-plugin/**", "apps/**", "node_modules"]
 }

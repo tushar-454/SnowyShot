@@ -14,6 +14,7 @@ import {
   readPageResource,
   type ResourcePolicy,
 } from "./resources";
+import { isCanvas, isImage, isSvgRoot, isVideo } from "./dom";
 import {
   captureBounds,
   elementName,
@@ -38,6 +39,11 @@ type FrameRequest = {
   roots: Element[];
   fullPage: boolean;
   autoLayout: boolean;
+  /**
+   * Include form controls. Live-page capture hides them as private fields.
+   * Trusted offline imports of local HTML files set this to render them.
+   */
+  includeFields?: boolean;
   progress: (stage: string, percent: number) => void;
 } & Omit<ResourcePolicy, "warn">;
 
@@ -70,7 +76,11 @@ function renderedText(element: Element) {
     .join("");
 }
 
-async function analyze(roots: Element[], policy: ResourcePolicy) {
+async function analyze(
+  roots: Element[],
+  policy: ResourcePolicy,
+  hiddenFields: string,
+) {
   const background = new Map<Element, string[]>();
   const raster = new Map<Element, Blob>();
   const rasterizeChildren = new WeakSet<Element>();
@@ -121,7 +131,7 @@ async function analyze(roots: Element[], policy: ResourcePolicy) {
       const tag = element.localName;
       if (
         element.matches(
-          `[data-snowyshot-host],${privateFields},script,style,head,template,noscript`,
+          `[data-snowyshot-host],${hiddenFields}script,style,head,template,noscript`,
         )
       ) {
         skipped.add(element);
@@ -202,7 +212,7 @@ async function analyze(roots: Element[], policy: ResourcePolicy) {
         }
       }
       if (
-        element instanceof HTMLImageElement &&
+        isImage(element) &&
         element.currentSrc &&
         element.currentSrc !== element.src
       ) {
@@ -228,7 +238,7 @@ async function analyze(roots: Element[], policy: ResourcePolicy) {
         }
       }
       if (
-        element instanceof SVGSVGElement &&
+        isSvgRoot(element) &&
         element.querySelector("use,filter,mask,foreignObject")
       ) {
         try {
@@ -244,19 +254,15 @@ async function analyze(roots: Element[], policy: ResourcePolicy) {
           policy.warn("Complex SVG features may differ in Figma.");
         }
       }
-      if (
-        element instanceof HTMLCanvasElement ||
-        element instanceof HTMLVideoElement
-      ) {
+      if (isCanvas(element) || isVideo(element)) {
         try {
-          const blob =
-            element instanceof HTMLCanvasElement
-              ? await canvasBlob(element, element.width, element.height)
-              : await canvasBlob(
-                  element,
-                  element.videoWidth,
-                  element.videoHeight,
-                );
+          const blob = isCanvas(element)
+            ? await canvasBlob(element, element.width, element.height)
+            : await canvasBlob(
+                element,
+                element.videoWidth,
+                element.videoHeight,
+              );
           totalRaster += blob.size;
           if (blob.size > 8 * 1024 * 1024 || totalRaster > 12 * 1024 * 1024)
             throw new Error("Raster budget exceeded.");
@@ -309,8 +315,34 @@ async function imagePaint(
   return paint;
 }
 
+/**
+ * The normalized, encoder-independent conversion result. Both the clipboard
+ * exporter (`capture`) and native importers (the Figma plugin) consume it.
+ */
+export interface Conversion {
+  scene: Scene;
+  document: FigmaClipboard;
+}
+
 export class SnowyEngine {
+  /** Converts a live DOM selection and encodes it for the Figma clipboard. */
   async capture(request: FrameRequest): Promise<Capture> {
+    const { scene, document } = await this.convert(request);
+    request.progress("Encoding clipboard", 90);
+    await pause();
+    request.signal.throwIfAborted();
+    const bytes = new Uint8Array(encodeFigmaData(document).figBytes);
+    if (bytes.length > maxCaptureBytes)
+      throw new Error("Figma capture is too large. Select fewer elements.");
+    request.progress("Ready to copy", 100);
+    return { scene, bytes };
+  }
+
+  /**
+   * Runs the single conversion pipeline and returns the validated node
+   * document without encoding it. This is the engine's only conversion path.
+   */
+  async convert(request: FrameRequest): Promise<Conversion> {
     const started = performance.now();
     const warnings = new Set<string>();
     const warn = (message: string) => {
@@ -357,7 +389,8 @@ export class SnowyEngine {
     }
 
     request.progress("Extracting DOM and computed styles", 15);
-    const analysis = await analyze(roots, policy);
+    const hiddenFields = request.includeFields ? "" : `${privateFields},`;
+    const analysis = await analyze(roots, policy, hiddenFields);
     request.progress("Resolving assets and fonts", 30);
     const fonts: Scene["fonts"] = [];
     const converter = createFigmaConverter({
@@ -372,7 +405,7 @@ export class SnowyEngine {
         if (
           request.signal.aborted ||
           analysis.skipped.has(element) ||
-          element.matches(privateFields)
+          (!request.includeFields && element.matches(privateFields))
         )
           return "skip";
         if (element.parentElement?.closest("svg")) {
@@ -586,12 +619,6 @@ export class SnowyEngine {
       validateLayers(layers);
       if (layers.length <= 2 + frames.length)
         throw new Error("No visible editable content could be captured.");
-      request.progress("Encoding clipboard", 90);
-      await pause();
-      request.signal.throwIfAborted();
-      const bytes = new Uint8Array(encodeFigmaData(result.document).figBytes);
-      if (bytes.length > maxCaptureBytes)
-        throw new Error("Figma capture is too large. Select fewer elements.");
       const imageIndices = new Set<number>();
       for (const layer of layers) {
         if (!("fillPaints" in layer)) continue;
@@ -624,8 +651,7 @@ export class SnowyEngine {
         },
         durationMs: Math.round(performance.now() - started),
       });
-      request.progress("Ready to copy", 100);
-      return { scene, bytes };
+      return { scene, document: result.document };
     } finally {
       converter.clearCache();
     }

@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Contact</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#fff;color:#1f2937;padding:56px 0}
+form{width:520px;margin:0 auto;display:flex;flex-direction:column;gap:16px;border:1px solid #e5e7eb;border-radius:16px;padding:32px}
+h1{margin:0 0 8px;font-size:28px}
+label{font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:6px}
+input,select,textarea{font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff}
+textarea{height:96px}
+.row{display:flex;gap:16px}.row label{flex:1}
+.check{flex-direction:row;align-items:center;gap:8px;font-weight:400}
+button{background:#2563eb;color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:600}
+</style></head><body>
+<form><h1>Contact us</h1>
+<div class="row"><label>First name<input value="Ada"></label><label>Last name<input value="Lovelace"></label></div>
+<label>Email<input type="email" value="ada@example.com"></label>
+<label>Topic<select><option>Sales</option><option>Support</option></select></label>
+<label>Message<textarea>Hello there</textarea></label>
+<label class="check"><input type="checkbox" checked> I agree to the terms</label>
+<button type="button">Send message</button></form></body></html>

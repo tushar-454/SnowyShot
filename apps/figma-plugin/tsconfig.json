@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false
+  },
+  "include": [
+    "src/ui/**/*",
+    "src/renderer/**/*",
+    "src/inputs/**/*",
+    "src/shared/**/*",
+    "src/env.d.ts",
+    "../../packages/snowy-engine/src/**/*"
+  ],
+  "exclude": ["src/main/**", "src/importer/**"]
+}

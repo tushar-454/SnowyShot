@@ -6,3 +6,5 @@
 - Google Inc. and Google LLC, SIL Open Font License 1.1. Noto Sans and Noto Sans Bengali are distributed as received. The Bengali fixture font is a copy of the packaged font. [Font notices](apps/extension/public/fonts/NOTICES.txt)
 
 The distribution includes [runtime dependency licenses](apps/extension/public/DEPENDENCY-LICENSES.txt) and the [Figit MIT license](apps/extension/public/FIGIT-LICENSE.txt). JSZip is used under its MIT option. SnowyShot’s icon and interface are original.
+
+The Figma plugin additionally bundles DOMPurify 3.5.1 ((MPL-2.0 OR Apache-2.0), used under Apache-2.0), css-tree 3.2.1 (MIT) with mdn-data (CC0-1.0) and source-map-js (BSD-3-Clause), React 19 and ReactDOM (MIT), Zustand (MIT), lucide-react (ISC), Zod (MIT) and fflate (MIT), plus the same Noto fonts and Figit packages as the extension. `@figma/plugin-typings` (MIT) is a build-time dependency only. The plugin build writes [apps/figma-plugin/DEPENDENCY-LICENSES.txt](apps/figma-plugin/DEPENDENCY-LICENSES.txt) and ships it as `THIRD-PARTY-LICENSES.txt` inside the plugin ZIP.

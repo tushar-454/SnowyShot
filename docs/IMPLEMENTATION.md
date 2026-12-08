@@ -50,3 +50,7 @@ One sequential Chrome benchmark on the packaged build used a fixed local fixture
 | Complex |           73 |            83 |   360 ms |     57,171 |
 
 The production build is in **apps/extension/.output/chrome-mv3**. The distribution is **apps/extension/.output/snowyshot-0.1.0-chrome.zip**. All 26 ZIP entries match the unpacked build byte for byte. The ZIP is 2,092,911 bytes and its SHA-256 is bd068bd11d2cec64c33eef17b288396081e40426e36de30b7457ee86ae9f2080. The toolbar’s 1.40 MB uncompressed script is injected on invocation. The complete artifact includes the conversion schema and fallback fonts.
+
+## Figma plugin phase
+
+`apps/figma-plugin` adds a native Figma plugin over the same engine. The engine gained `toNativeScene` and `convert({ includeFields: true })`; the extension is unchanged. Details, results and unverified items are in [FIGMA_PLUGIN_IMPLEMENTATION.md](FIGMA_PLUGIN_IMPLEMENTATION.md). Verification ran against a mock Figma API; Figma Desktop verification remains open.

@@ -9,7 +9,8 @@
     "./scene": "./src/scene.ts",
     "./resources": "./src/resources.ts",
     "./clipboard": "./src/clipboard.ts",
-    "./bytes": "./src/bytes.ts"
+    "./bytes": "./src/bytes.ts",
+    "./native": "./src/native.ts"
   },
   "dependencies": {
     "@figit/dom-to-figma": "0.2.4",

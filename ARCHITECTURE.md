@@ -9,3 +9,5 @@ SnowyEngine passes custom image and font loaders. Figit uses bundled fontkit for
 The toolbar writes an HTML clipboard item containing the Kiwi payload. Archive import validates scene metadata and the native bytes. It does not reconvert content. Optional history lives in extension-owned IndexedDB through Dexie. Transactions keep capture entries and shared payload references consistent.
 
 A Manifest V3 service worker brokers authorized injection, local file reads, device emulation, screenshots and browser media downloads. IPC is validated with Zod. Responsive state is scoped by tab and browser session. Screenshot capture hides SnowyShot overlays and accessible form fields, then restores the page styles in a cleanup path.
+
+**apps/figma-plugin** is a second front end for the same engine. A sandboxed render frame runs SnowyEngine on sanitized HTML, the plugin UI validates the resulting normalized scene, and a Plugin API importer builds native layers. It has no conversion code of its own. See [Figma plugin architecture](docs/FIGMA_PLUGIN_ARCHITECTURE.md).

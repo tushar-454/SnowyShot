@@ -1,6 +1,22 @@
 {
   "ignore": ["tests/fixtures/**"],
   "workspaces": {
-    "apps/extension": { "entry": ["entrypoints/**/*.{ts,tsx}"] }
-  }
+    "apps/extension": {
+      "entry": ["entrypoints/**/*.{ts,tsx}"]
+    },
+    "apps/figma-plugin": {
+      "entry": [
+        "src/ui/main.tsx",
+        "src/main/index.ts",
+        "src/frame/entry.ts",
+        "vite*.ts",
+        "scripts/*.mjs"
+      ],
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs", "vite*.ts"]
+    },
+    ".": {
+      "entry": ["tests/figma-plugin/**/*.{ts,tsx}"]
+    }
+  },
+  "ignoreDependencies": ["@figma/plugin-typings"]
 }

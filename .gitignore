@@ -5,3 +5,8 @@ test-results/
 playwright-report/
 coverage/
 .husky/_/
+dist/
+dist-ui/
+dist-main/
+dist-frame/
+artifacts/

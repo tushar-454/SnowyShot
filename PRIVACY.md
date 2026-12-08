@@ -9,3 +9,7 @@ Editable capture omits standard form controls and contenteditable subtrees. Scre
 Direct media download is a separate explicit action. Chromium may contact the original media server using its existing browsing session.
 
 Delete individual records or choose **Clear history** in **Settings → Capture library**. Removing SnowyShot clears extension-owned browser storage. Saved files and clipboard contents are managed by the user’s system.
+
+## Figma plugin
+
+The Figma plugin declares no network access, so it cannot send your files anywhere. The HTML, ZIP or archive you choose is read in the plugin window, converted locally, and drawn into your open Figma file. It has no account, telemetry or hosted conversion. Page scripts are removed rather than run, and resources outside the files you provide are not fetched. Plugin preferences (viewport, toggles, font mappings) are stored with Figma's per-plugin client storage on your machine. Imported layers become part of your Figma file and follow its sharing settings.

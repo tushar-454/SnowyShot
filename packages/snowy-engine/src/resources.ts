@@ -186,6 +186,10 @@ export function createImageLoader(policy: ResourcePolicy): ImageLoader {
   };
 }
 
+// Numeric rule types are realm-independent, unlike `instanceof` checks, so
+// stylesheets from sandboxed same-origin frames are inspected correctly.
+const ruleType = { import: 3, fontFace: 5 } as const;
+
 export interface FontFaceSource {
   family: string;
   weight: string;
@@ -203,17 +207,19 @@ export function discoverFonts(
     if (depth > 16) return;
     for (const rule of rules) {
       if (faces.length >= 256) return;
-      if (rule instanceof CSSFontFaceRule) {
+      if (rule.type === ruleType.fontFace) {
+        const face = rule as CSSFontFaceRule;
         faces.push({
-          family: normalizeFamily(rule.style.getPropertyValue("font-family")),
-          weight: rule.style.getPropertyValue("font-weight") || "400",
-          style: rule.style.getPropertyValue("font-style") || "normal",
-          urls: cssUrls(rule.style.getPropertyValue("src"), base),
+          family: normalizeFamily(face.style.getPropertyValue("font-family")),
+          weight: face.style.getPropertyValue("font-weight") || "400",
+          style: face.style.getPropertyValue("font-style") || "normal",
+          urls: cssUrls(face.style.getPropertyValue("src"), base),
         });
-      } else if (rule instanceof CSSImportRule && rule.styleSheet) {
-        sheet(rule.styleSheet, depth + 1);
-      } else if (rule instanceof CSSGroupingRule) {
-        walk(rule.cssRules, base, depth + 1);
+      } else if (rule.type === ruleType.import) {
+        const imported = (rule as CSSImportRule).styleSheet;
+        if (imported) sheet(imported, depth + 1);
+      } else if ("cssRules" in rule) {
+        walk((rule as CSSGroupingRule).cssRules, base, depth + 1);
       }
     }
   }

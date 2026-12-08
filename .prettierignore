@@ -7,3 +7,7 @@ coverage/
 .husky/_/
 pnpm-lock.yaml
 apps/extension/public/DEPENDENCY-LICENSES.txt
+dist/
+dist-*/
+apps/figma-plugin/artifacts/
+tests/figma-plugin/fixtures/

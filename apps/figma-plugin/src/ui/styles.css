@@ -1,0 +1,154 @@
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/*
+ * Semantic tokens. Figma injects --figma-color-* when the plugin opens with
+ * themeColors: true. The fallbacks only apply outside Figma (tests, previews).
+ */
+:root {
+  color-scheme: light;
+  --sn-bg: var(--figma-color-bg, #ffffff);
+  --sn-bg-2: var(--figma-color-bg-secondary, #f5f7f9);
+  --sn-bg-3: var(--figma-color-bg-tertiary, #e9eef2);
+  --sn-hover: var(--figma-color-bg-hover, #eef3f6);
+  --sn-border: var(--figma-color-border, #dbe3e9);
+  --sn-border-strong: var(--figma-color-border-strong, #b9c6cf);
+  --sn-text: var(--figma-color-text, #14232e);
+  --sn-text-2: var(--figma-color-text-secondary, #4c6071);
+  --sn-text-3: var(--figma-color-text-tertiary, #6f8392);
+  --sn-accent: #0b6a9a;
+  --sn-accent-text: #ffffff;
+  --sn-accent-soft: rgba(22, 138, 193, 0.1);
+  --sn-accent-line: #168ac1;
+  --sn-danger: var(--figma-color-text-danger, #c4291c);
+  --sn-danger-bg: var(--figma-color-bg-danger-tertiary, #fdecea);
+  --sn-warning: var(--figma-color-text-warning, #8a5a00);
+  --sn-warning-bg: var(--figma-color-bg-warning-tertiary, #fff4dc);
+  --sn-success: var(--figma-color-text-success, #14804a);
+  --sn-focus: #168ac1;
+}
+:root[data-theme="dark"],
+.figma-dark {
+  color-scheme: dark;
+  --sn-bg: var(--figma-color-bg, #1e1e1e);
+  --sn-bg-2: var(--figma-color-bg-secondary, #2a2c2e);
+  --sn-bg-3: var(--figma-color-bg-tertiary, #34373a);
+  --sn-hover: var(--figma-color-bg-hover, #2f3336);
+  --sn-border: var(--figma-color-border, #3c4145);
+  --sn-border-strong: var(--figma-color-border-strong, #565d63);
+  --sn-text: var(--figma-color-text, #eef3f6);
+  --sn-text-2: var(--figma-color-text-secondary, #b4c2cc);
+  --sn-text-3: var(--figma-color-text-tertiary, #8b9ba6);
+  --sn-accent: #a7e4fc;
+  --sn-accent-text: #0e2433;
+  --sn-accent-soft: rgba(167, 228, 252, 0.1);
+  --sn-accent-line: #7ccef8;
+  --sn-danger: var(--figma-color-text-danger, #ff8a80);
+  --sn-danger-bg: var(--figma-color-bg-danger-tertiary, #3a1f1d);
+  --sn-warning: var(--figma-color-text-warning, #ffc861);
+  --sn-warning-bg: var(--figma-color-bg-warning-tertiary, #3a2e14);
+  --sn-success: var(--figma-color-text-success, #6fdc9b);
+  --sn-focus: #7ccef8;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--sn-bg);
+    color: var(--sn-text);
+    font:
+      12px/1.45 Inter,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  dl,
+  dd,
+  ul {
+    margin: 0;
+    padding: 0;
+  }
+  ul {
+    list-style: none;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--sn-focus);
+    outline-offset: 1px;
+  }
+  ::selection {
+    background: var(--sn-accent-soft);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+.sn-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sn-border-strong) transparent;
+}
+@keyframes sn-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+@keyframes sn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes sn-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sn-indeterminate {
+  animation: sn-indeterminate 1.3s ease-in-out infinite;
+}
+.sn-spin {
+  animation: sn-spin 0.9s linear infinite;
+}
+.sn-enter {
+  animation: sn-pop 0.16s ease-out;
+}
