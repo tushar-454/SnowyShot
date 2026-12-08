@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Offline design fixture</title>
+    <link rel="stylesheet" href="fixture.css" />
+    <script defer src="fixture.js"></script>
+  </head>
+  <body>
+    <nav><strong>Design lab</strong><span>Local collection</span></nav>
+    <main>
+      <section class="hero">
+        <h1>Local design capture</h1>
+        <p lang="bn">বাংলা নকশা পরীক্ষা</p>
+        <div class="actions">
+          <button>Continue</button><button>Review</button>
+        </div>
+      </section>
+      <section class="cards" aria-label="Design cards">
+        <article id="card-alpha">
+          <h2>Alpha</h2>
+          <p>Editable text and <strong>mixed styles</strong>.</p>
+          <img
+            src="landscape.png"
+            width="120"
+            height="75"
+            alt="Local raster art"
+          />
+        </article>
+        <article id="card-beta">
+          <h2>Beta</h2>
+          <p id="rendered"></p>
+          <img src="local.svg" width="100" height="70" alt="Local vector art" />
+        </article>
+        <article id="card-gamma">
+          <h2>Gamma</h2>
+          <div class="image-fill"></div>
+          <svg viewBox="0 0 60 60" width="48" height="48">
+            <circle cx="30" cy="30" r="20" fill="#4bb0d9" />
+            <path
+              d="M 19 31 L 27 40 L 43 20"
+              fill="none"
+              stroke="white"
+              stroke-width="4"
+            />
+          </svg>
+        </article>
+      </section>
+      <section class="below">
+        <h2>Additional samples</h2>
+        <p>Positioned content</p>
+        <canvas id="art" width="120" height="55"></canvas
+        ><label
+          >Private value<input type="password" value="fixture-secret"
+        /></label>
+      </section>
+    </main>
+  </body>
+</html>

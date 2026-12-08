@@ -1,0 +1,21 @@
+{
+  "name": "@snowyshot/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./archive": "./src/archive.ts",
+    "./scene": "./src/scene.ts",
+    "./resources": "./src/resources.ts",
+    "./clipboard": "./src/clipboard.ts",
+    "./bytes": "./src/bytes.ts"
+  },
+  "dependencies": {
+    "@figit/dom-to-figma": "0.2.4",
+    "@figit/fig-kiwi": "0.2.0",
+    "@noble/hashes": "2.5.0",
+    "fflate": "0.8.4",
+    "zod": "4.6.7"
+  }
+}

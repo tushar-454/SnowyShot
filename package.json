@@ -1,0 +1,60 @@
+{
+  "name": "snowyshot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": "^24.20.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @snowyshot/extension dev",
+    "build": "pnpm --filter @snowyshot/extension build",
+    "zip": "pnpm --filter @snowyshot/extension zip",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm --filter @snowyshot/extension typecheck && tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "playwright test --project chromium",
+    "test:visual": "playwright test --project visual",
+    "test:offline": "playwright test --project offline",
+    "benchmark": "playwright test --project benchmark",
+    "deps:check": "knip",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm deps:check",
+    "clean": "node scripts/clean.mjs",
+    "prepare": "node scripts/hooks.mjs",
+    "licenses:generate": "node scripts/notices.mjs"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "latest",
+    "@commitlint/config-conventional": "latest",
+    "@figit/fig-kiwi": "0.2.0",
+    "@playwright/test": "1.65.2",
+    "@types/chrome": "0.3.10",
+    "@types/node": "^24",
+    "@types/pngjs": "latest",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "latest",
+    "husky": "latest",
+    "knip": "6.53.0",
+    "lint-staged": "latest",
+    "pixelmatch": "8.0.0",
+    "pngjs": "latest",
+    "prettier": "3.10.2",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{md,json,yaml,yml,css,html}": "prettier --write"
+  }
+}

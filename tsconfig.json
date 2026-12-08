@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node", "chrome"],
+    "typeRoots": [
+      "./node_modules/@types",
+      "./apps/extension/node_modules/@types"
+    ]
+  },
+  "include": ["packages/**/*.ts", "tests/**/*.ts", "*.ts"]
+}

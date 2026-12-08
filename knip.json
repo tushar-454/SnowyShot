@@ -1,0 +1,6 @@
+{
+  "ignore": ["tests/fixtures/**"],
+  "workspaces": {
+    "apps/extension": { "entry": ["entrypoints/**/*.{ts,tsx}"] }
+  }
+}

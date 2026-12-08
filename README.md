@@ -1,0 +1,60 @@
+# SnowyShot
+
+**The offline-first web toolkit for Figma.** SnowyShot captures rendered webpages as Figma layers and provides design inspection, screenshots, and asset tools. It runs locally and requires no SnowyShot account.
+
+## Install
+
+Use Node.js 24 LTS and the pnpm version pinned in package.json.
+
+    pnpm install
+    pnpm build
+
+Open **Extensions** in Chrome (chrome://extensions) or Brave (brave://extensions). Enable **Developer mode**, choose **Load unpacked**, and select **apps/extension/.output/chrome-mv3**. Use **pnpm dev** for automatic rebuilding. Run **pnpm zip** to produce **apps/extension/.output/snowyshot-0.1.0-chrome.zip**.
+
+## Capture an offline local page
+
+1. Open the extension’s **Details** and enable **Allow access to file URLs**.
+2. Open your HTML file directly in the browser. You can use [the bundled fixture](tests/fixtures/offline/index.html).
+3. Open SnowyShot and click **Capture full page**, or use **Select elements**. Shift-click to add selections.
+4. After conversion, click **Copy to Figma** and paste into a Figma Design document. Expand any conversion warnings to see which resources or styles were approximate.
+5. To keep a portable copy, click **Save**. Open the file later in **Settings → Capture library**.
+
+Capture works offline. Figma may need its own connectivity and fonts.
+
+| Tool                  | Workflow                                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Figma                 | Capture the page, a selected element, or multiple elements. Copy native Kiwi data or save a portable archive.    |
+| Inspect and Measure   | Inspect computed CSS, dimensions, margins, padding, and gaps. Select two elements to measure the edge distances. |
+| Assets and Typography | Search image, SVG and font sources, copy URLs, preview available assets or export a ZIP.                         |
+| Color and Contrast    | Sample pixels or element styles, extract a palette, and check WCAG contrast thresholds.                          |
+| Responsive            | Set a preset or custom viewport and DPR. Capture at that size or restore the original view.                      |
+| Screenshot            | Capture the viewport, full page, region, or element. Save PNG, JPEG, or WebP. Copy PNG on secure origins.        |
+| Media                 | Play the page’s video or audio and download supported direct sources with Chromium’s download manager.           |
+| Settings              | Set theme, toolbar visibility, shortcuts, local history, screenshot preferences, and backups.                    |
+
+## Permissions
+
+| Permission              | Purpose                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| activeTab and scripting | Start the toolbar in the tab where the user invokes it.                                                                               |
+| file:///*               | Read local pages and scoped assets after the user enables file access.                                                                |
+| clipboardWrite          | Copy designs, screenshots, CSS and asset URLs.                                                                                        |
+| storage                 | Keep settings and short-lived browser operation state.                                                                                |
+| debugger                | Capture screenshots, emulate a device, and access permitted loaded file resources. Chromium requires this permission at install time. |
+| downloads               | Optional permission for direct media downloads and browser-managed progress and cancellation.                                         |
+
+## Development
+
+| Command                                                                  | Purpose                                         |
+| ------------------------------------------------------------------------ | ----------------------------------------------- |
+| pnpm dev, pnpm build, pnpm zip                                           | Develop, build, and package the MV3 extension.  |
+| pnpm lint, pnpm lint:fix, pnpm format, pnpm format:check, pnpm typecheck | Static checks and formatting.                   |
+| pnpm test, pnpm test:unit, pnpm test:integration                         | Run Vitest suites.                              |
+| pnpm test:e2e, pnpm test:offline, pnpm test:visual, pnpm benchmark       | Run Playwright against the unpacked build.      |
+| pnpm check, pnpm clean                                                   | Run local code gates or remove generated files. |
+
+Run **pnpm exec playwright install chromium** before browser tests. See [Testing](docs/TESTING.md), [Release](docs/RELEASE.md), and [Implementation](docs/IMPLEMENTATION.md) for the verification matrix and observed results.
+
+If the toolbar cannot start, check that the tab is a normal webpage or a permitted file. Chrome’s internal pages and the Web Store restrict injection. Close DevTools or competing debuggers for responsive mode. To capture lazy content, scroll through the page before starting a screenshot. See [Known limitations](docs/KNOWN_LIMITATIONS.md) and [Conversion support](docs/CONVERSION_SUPPORT.md) for details.
+
+SnowyShot is distributed under the [MIT license](LICENSE). See [Third-party notices](THIRD_PARTY_NOTICES.md) for Figit and other acknowledgments, and [Contributing](CONTRIBUTING.md) for the development workflow.

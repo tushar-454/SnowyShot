@@ -1,0 +1,85 @@
+import { describe, expect, test } from "vitest";
+import { contrast, spacing } from "../../apps/extension/lib/inspect";
+import { requests } from "../../apps/extension/lib/messages";
+import { region } from "../../apps/extension/lib/screenshot";
+import { defaults, settingsSchema } from "../../apps/extension/lib/settings";
+import { localResource } from "../../apps/extension/lib/files";
+
+describe("tool geometry", () => {
+  test("normalizes reverse-direction drag and independent edge distances", () => {
+    expect(region({ x: 90, y: 32 }, { x: 20, y: 80 })).toEqual({
+      x: 20,
+      y: 32,
+      width: 70,
+      height: 48,
+    });
+    const a = { x: 0, y: 0, width: 12, height: 9 };
+    expect(spacing(a, { x: 3, y: 32, width: 7, height: 14 })).toEqual({
+      horizontal: 0,
+      vertical: 23,
+    });
+    expect(spacing(a, { x: 20, y: 1, width: 7, height: 3 })).toEqual({
+      horizontal: 8,
+      vertical: 0,
+    });
+  });
+
+  test("computes contrast with alpha and rejects invalid colors", () => {
+    expect(contrast("#000", "#fff")).toBe(21);
+    expect(contrast("#fff", "#fff")).toBe(1);
+    expect(contrast("rgb(0 0 0 / 0)", "#fff")).toBe(1);
+    expect(contrast("invalid", "#111")).toBeNull();
+  });
+});
+
+test("validates extension requests and settings", () => {
+  expect(
+    requests.safeParse({
+      kind: "file.read",
+      url: "file:///design/art.css",
+      script: "ignored?",
+    }).success,
+  ).toBe(false);
+  expect(
+    requests.safeParse({
+      kind: "screen.capture",
+      mode: "crop",
+      highResolution: true,
+      rect: { x: 0, y: 0, width: 55, height: 50 },
+    }).success,
+  ).toBe(true);
+  expect(
+    requests.safeParse({
+      kind: "emulate",
+      device: { width: 2, height: 400, deviceScaleFactor: 2, mobile: true },
+    }).success,
+  ).toBe(false);
+  expect(settingsSchema.safeParse(defaults).success).toBe(true);
+  expect(
+    settingsSchema.safeParse({ ...defaults, engine: "another" }).success,
+  ).toBe(false);
+});
+
+test("bounds privileged local reads to normalized supported sibling assets", () => {
+  expect(
+    localResource("file:///design/index.html", "file:///design/art.svg").mime,
+  ).toBe("image/svg+xml");
+  expect(() =>
+    localResource("file:///design/index.html", "file:///design/..%2Fart.svg"),
+  ).toThrow();
+  expect(() =>
+    localResource(
+      "file:///design/index.html",
+      "file:///design-other/password.ttf",
+    ),
+  ).toThrow();
+  expect(() =>
+    localResource("file:///design/index.html", "file:///design/session.json"),
+  ).toThrow();
+  expect(() =>
+    localResource(
+      "file:///design/index.html",
+      "https://domain.test/design/art.svg",
+    ),
+  ).toThrow();
+});

@@ -1,0 +1,11 @@
+# Privacy
+
+SnowyShot has no account system, telemetry, tracking, or hosted processing. User actions start analysis of the current tab or permitted local file. Capture uses rendered content and accessible local or cached assets. Asset tools display source URLs and can copy them on request.
+
+Capture history is disabled by default. When enabled, the extension stores titles, capture times, design and font metadata, warnings, and native design bytes in extension-owned IndexedDB. Payloads are deduplicated by a SHA-256 hash. Chrome Storage keeps settings and short-lived device emulation and download state. Retention runs when a capture is added.
+
+Editable capture omits standard form controls and contenteditable subtrees. Screenshot capture hides discovered form controls in accessible documents and open shadow roots. Controls in inaccessible frames, custom controls, and personal data displayed as ordinary page content can still appear. Clipboard and exported files can contain sensitive page content.
+
+Direct media download is a separate explicit action. Chromium may contact the original media server using its existing browsing session.
+
+Delete individual records or choose **Clear history** in **Settings → Capture library**. Removing SnowyShot clears extension-owned browser storage. Saved files and clipboard contents are managed by the user’s system.

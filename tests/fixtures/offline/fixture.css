@@ -1,0 +1,103 @@
+@font-face {
+  font-family: "Noto Sans Bengali";
+  src: url("./NotoSansBengali-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #183149;
+  background: #f2f7fa;
+  font:
+    16px "Noto Sans",
+    sans-serif;
+}
+nav {
+  min-height: 55px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 26px;
+  background: #fff;
+  border-bottom: 1px solid #acc5d7;
+}
+main {
+  margin: 24px auto;
+  width: min(880px, calc(100% - 48px));
+}
+.hero {
+  min-height: 240px;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  padding: 30px;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #d9f4ff, #c0d9fa);
+  box-shadow: 0 4px 14px #193a5620;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+.hero p {
+  font:
+    20px "Noto Sans Bengali",
+    sans-serif;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+button {
+  padding: 8px 14px;
+  border-radius: 7px;
+  border: 1px solid #83acc6;
+  background: #fff;
+  color: #183149;
+  font: inherit;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+article {
+  min-height: 180px;
+  border-radius: 12px;
+  background: #fff;
+  padding: 14px;
+  border: 1px solid #c6d9e6;
+}
+article p {
+  margin: 5px 0 8px;
+}
+.image-fill {
+  width: 120px;
+  height: 60px;
+  background: center / cover no-repeat url("landscape.png");
+}
+.below {
+  min-height: 500px;
+  padding: 20px;
+  border: 1px solid #c6d9e6;
+  background: radial-gradient(circle at top, white, #e5f5fc);
+}
+.below h2::after {
+  content: " ✦";
+}
+.below label {
+  display: block;
+}
+@media (max-width: 600px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}

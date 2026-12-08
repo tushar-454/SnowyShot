@@ -1,0 +1,52 @@
+# Implementation record
+
+## Foundation
+
+- Inspected Figit at `859efea`, Builder.io at `2b24434` and dynCode at `a433b46`. Each source repository uses MIT.
+- Figit exposes a single/multiple frame converter, custom font and image loaders, classification, and guarded auto-layout inference. Its default loaders fetch from jsDelivr and from the image URL. SnowyEngine supplies both loaders.
+- Builder.io's converter is centered on a plugin-oriented layer model. Its measured text and geometry approach informs the live DOM strategy. No Builder.io runtime is bundled.
+- dynCode uses user-initiated injection, a clipboard event fallback, and canvas as an asset fallback. SnowyShot adopts the injection and canvas techniques and uses its own local-first resource policy. No general resource proxy is used.
+- The workspace initially exposed a read-only empty `.git` directory. It was initialized locally through the approved Git operation.
+- Node 24.20.0, pnpm 12.21.0, Chrome 158.0.8127.107 and Brave 158.1.100.59 are available.
+
+## Implementation
+
+- First browser integration includes an isolated floating toolbar, popup, settings, typed messaging, local library and archive validation.
+- The Figit package performs measured text layout, native vector and frame conversion, guarded flex auto layout, and the initial Kiwi encoding. SnowyEngine supplies bounded resources and font metrics, enriches image fills, fixes numeric sibling ordering for lexicographic sorting, and validates the final layer tree before encoding.
+- Inspected Builder.io's published converter package 0.0.3 for text range bounds, rendered image selection, styles, and SVG handling. The live DOM and currentSrc techniques are used independently.
+- Chromium requires `debugger` at install time. The service worker attaches only for user-triggered operations that need it.
+
+## Implemented design and browser features
+
+- SnowyEngine is the only conversion implementation. The core uses Figit with live DOM geometry and computed styles, private-field filtering, scoped source loading, simple vector handling, targeted raster fills, guarded flex auto layout and normalized layer validation.
+- Added the isolated toolbar, native HTML clipboard, popup, device controls, inspectors, CSS and token export, palette and contrast tools, screenshot previews and exports, cached asset and direct media tools, and settings import and export.
+- Added a file URL host declaration that stays gated by the browser’s file access switch. HTTP(S) injection uses activeTab and does not request standing host access. Chromium requires the debugger permission for CDP. Sessions are attached to a specific tab on demand and restored after screenshots or emulation.
+- Offline conversion uses bare file URLs, locally packaged font fallbacks, and resource access from Chromium’s loaded local page. A font that Chromium blocks in the page can be read by the extension only when a loaded local stylesheet references it. No runtime dependency is loaded from a CDN.
+- Added opt-in Dexie history, SHA-256 payload deduplication, and a stored ZIP archive with a normalized layer graph and native design bytes. Imports run in a bundled worker with size, integrity and schema checks.
+- The extension uses React 19.3.1, WXT 0.21.5, Vite 8.4.1, TypeScript 6.0.3, Tailwind 4.3.5, Zustand 5.1.0, Lucide React 1.88.0, Dexie 4.4.7, Zod 4.6.7, Culori 4.0.2, JSZip 3.10.2 and the pinned Figit packages. Node and pnpm are shown in the foundation record. Vitest 5.1.2 and Playwright 1.65.2 run the automated tests.
+
+## Remaining acceptance work
+
+- Actual Figma Design paste and fidelity still need an accessible Figma editor. The browser gates inspect Kiwi node data and actual clipboard HTML. They cannot establish destination rendering or future clipboard compatibility.
+- Known rendering gaps include CSS-generated content, inaccessible source trees, complex masking and font differences. The support table describes the approximations.
+- Portable archives currently omit thumbnails and font binaries. Font metadata is recorded. Media support is limited to permitted direct sources, data URLs and accessible blobs.
+- Git was initialized locally with workspace approval. No remote release actions have been taken.
+
+## Measured verification
+
+The frozen pnpm installation, Prettier, ESLint, strict build and browser test type checks, Knip, and the production dependency audit completed successfully. Vitest passed four unit tests and two integration tests. The archive tests check preservation of native Kiwi and Unicode text and rejection of malformed ZIP data.
+
+Google Chrome 158.0.8127.107 passed seven Playwright tests, including the actual toolbar action on localhost, file permission denial, theme persistence, single- and multi-element captures, asset discovery, screenshot modes, responsive restoration, cancellation, offline capture and the pixel comparison. The offline test uses a real file URL while Chromium is offline, blocks external HTTP(S), and observes zero HTTP(S) requests in the fixture. It verifies a resolved page font, editable text node data, images, vector geometry, auto layout, open shadow and same-origin frame content, native clipboard HTML readback, Dexie history, and archive reimport.
+
+Brave 158.1.100.59 passed the E2E and offline checks in the packaged headless run. The viewport pixel comparison passed in individual headed and headless runs but failed in repeated runs. The lower viewport sometimes repeated a strip from the top of the page. The visual gate remains open in Brave. The strict pixel threshold is the same in both modes.
+
+One sequential Chrome benchmark on the packaged build used a fixed local fixture and no network. Times span capture analysis through final native encoding. The fixture contains three unique embedded image assets totaling 20,994 bytes. Output sizes refer to native Kiwi data.
+
+| Fixture | DOM elements | Native layers |     Time | Kiwi bytes |
+| ------- | -----------: | ------------: | -------: | ---------: |
+| Small   |           63 |            83 |   477 ms |     57,178 |
+| Medium  |          388 |           538 | 1,139 ms |     62,061 |
+| Large   |        1,538 |         2,148 | 2,780 ms |     76,222 |
+| Complex |           73 |            83 |   360 ms |     57,171 |
+
+The production build is in **apps/extension/.output/chrome-mv3**. The distribution is **apps/extension/.output/snowyshot-0.1.0-chrome.zip**. All 26 ZIP entries match the unpacked build byte for byte. The ZIP is 2,092,911 bytes and its SHA-256 is bd068bd11d2cec64c33eef17b288396081e40426e36de30b7457ee86ae9f2080. The toolbar’s 1.40 MB uncompressed script is injected on invocation. The complete artifact includes the conversion schema and fallback fonts.

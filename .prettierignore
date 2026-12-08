@@ -1,0 +1,9 @@
+node_modules/
+.wxt/
+.output/
+test-results/
+playwright-report/
+coverage/
+.husky/_/
+pnpm-lock.yaml
+apps/extension/public/DEPENDENCY-LICENSES.txt

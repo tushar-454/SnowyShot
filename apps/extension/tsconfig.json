@@ -1,0 +1,10 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "jsx": "react-jsx",
+    "types": ["chrome"],
+    "lib": ["DOM", "DOM.Iterable", "ESNext"]
+  },
+  "include": [".wxt/wxt.d.ts", "**/*.ts", "**/*.tsx", "../../packages/**/*.ts"]
+}
