@@ -94,3 +94,9 @@ Plugin loads from the manifest with the placeholder `id`; UI iframe sandbox beha
 ## Running it
 
 See [FIGMA_PLUGIN_TESTING.md](FIGMA_PLUGIN_TESTING.md) for commands and environment variables, and [FIGMA_PLUGIN_RELEASE.md](FIGMA_PLUGIN_RELEASE.md) for install and packaging.
+
+## Editable capture fidelity
+
+HTML imports inherit transparency, authored canvas fills, native blur and simple CSS decorations from SnowyEngine. The sandboxed renderer no longer adds its own solid light or dark fill. The Playwright import regression uses the same local fixture as the extension and checks the transparent root, both kinds of blur and four separately editable dots in the mock Figma layer tree. Visual verification of clipboard paste and plugin import on light and dark canvases in real Figma Design remains pending.
+
+`pnpm test:figma` passed all 182 tests. Chrome 158.0.8127.107 passed all 41 Playwright checks across E2E, offline, visual and benchmark projects against the mock Figma API. The new transparency and blur regression also passed on the final package with decoration bounds checks.

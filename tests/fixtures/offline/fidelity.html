@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Capture fidelity</title>
+  <style>
+    body {
+      margin: 24px;
+      font: 16px sans-serif;
+    }
+    section {
+      position: relative;
+      width: 520px;
+      height: 460px;
+      isolation: isolate;
+    }
+    section::before {
+      content: "";
+      position: absolute;
+      left: 24px;
+      top: 110px;
+      width: 150px;
+      height: 150px;
+      border-radius: 50%;
+      background: #fbd789;
+      filter: blur(24px);
+      z-index: -1;
+    }
+    aside {
+      position: absolute;
+      z-index: 0;
+      top: 130px;
+      right: 48px;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: #729fff;
+      filter: blur(18px);
+    }
+    article {
+      position: absolute;
+      z-index: 1;
+      inset: 40px 60px 40px 100px;
+      padding: 20px;
+      background: rgb(255 255 255 / 25%);
+      border-radius: 18px;
+      backdrop-filter: blur(12px);
+    }
+    ol {
+      padding-inline-start: 34px;
+      list-style: none;
+    }
+    li {
+      position: relative;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: white;
+    }
+    li::before {
+      content: "";
+      position: absolute;
+      left: -20px;
+      top: 50%;
+      translate: 0 -50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #b1a2ff;
+    }
+    span {
+      filter: blur(2px);
+    }
+    img {
+      filter: blur(3px);
+    }
+  </style>
+  <section aria-label="Campaign">
+    <aside></aside>
+    <article>
+      <h1>How the campaign works</h1>
+      <ol>
+        <li>Identify a topic</li>
+        <li>Write the story</li>
+        <li>Contact journalists</li>
+        <li>Report the results</li>
+      </ol>
+      <span>Editable blurred text</span>
+      <img
+        width="16"
+        height="16"
+        alt=""
+        src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='blue'/%3E%3C/svg%3E"
+      />
+    </article>
+  </section>
+</html>

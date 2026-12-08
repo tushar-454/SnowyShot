@@ -1,10 +1,14 @@
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { importCapture } from "../../packages/snowy-engine/src/archive";
 import { inspectClipboard } from "../../packages/snowy-engine/src/clipboard";
+import {
+  toNativeScene,
+  type KiwiDocument,
+} from "../../packages/snowy-engine/src/native";
 import { expect, test, offlineFixture, archiveFrom } from "./fixtures";
 
 test("file URL works offline with local CSS, JavaScript, fonts, vectors and image fills", async ({
@@ -147,4 +151,152 @@ test("captures self-contained files and an already loaded localhost page offline
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
+});
+
+test("editable Figma captures preserve transparent wrappers, glows and timeline dots offline", async ({
+  extension,
+}, testInfo) => {
+  const { context } = extension;
+  const outbound: string[] = [];
+  context.on("request", (request) => {
+    if (/^https?:/.test(request.url())) outbound.push(request.url());
+  });
+  await context.route(/^https?:/, (route) => route.abort());
+  await context.setOffline(true);
+  await extension.setFileAccess();
+  const page = await context.newPage();
+  await page.goto(
+    pathToFileURL(resolve("tests/fixtures/offline/fidelity.html")).href,
+  );
+  const reference = testInfo.outputPath("browser-reference.png");
+  await mkdir(testInfo.outputDir, { recursive: true });
+  await page.screenshot({ path: reference });
+  await testInfo.attach("browser-reference", {
+    path: reference,
+    contentType: "image/png",
+  });
+  await extension.open(page);
+  const read = async (name: string) => {
+    await expect(
+      page.getByRole("status").filter({ hasText: "Copied to Figma" }),
+    ).toBeVisible();
+    const archive = await archiveFrom(page);
+    const path = testInfo.outputPath(`${name}.snowyshot`);
+    await writeFile(path, new Uint8Array(await archive.arrayBuffer()));
+    await testInfo.attach(name, { path, contentType: "application/zip" });
+    const capture = await importCapture(archive);
+    const doc = inspectClipboard(capture.bytes) as unknown as KiwiDocument;
+    const { scene, nodes } = toNativeScene(doc);
+    const root = nodes[scene.roots[0] ?? -1];
+    expect(root?.type).toBe("FRAME");
+    return { nodes, root, warnings: capture.scene.warnings };
+  };
+  const select = async (selector: string) => {
+    await extension.open(page, "select");
+    await page.locator(selector).click({ position: { x: 6, y: 6 } });
+  };
+
+  await select("article");
+  const panel = await read("panel");
+  expect(panel.root).toMatchObject({ fills: [] });
+  expect(
+    panel.nodes.some(
+      (node) =>
+        "effects" in node &&
+        node.effects.some(
+          (effect) => effect.type === "LAYER_BLUR" && effect.radius === 48,
+        ),
+    ),
+  ).toBe(false);
+
+  await select('section[aria-label="Campaign"]');
+  const section = await read("shared-container");
+  expect(section.root).toMatchObject({ fills: [] });
+  expect(section.warnings).not.toContain(
+    "Some CSS-generated pseudo-elements were omitted.",
+  );
+  const byBlur = (type: string, radius: number) =>
+    section.nodes.findIndex(
+      (node) =>
+        "effects" in node &&
+        node.effects.some(
+          (effect) => effect.type === type && effect.radius === radius,
+        ),
+    );
+  const glass = byBlur("BACKGROUND_BLUR", 24);
+  expect(glass).toBeGreaterThan(0);
+  expect(section.nodes[glass]).toMatchObject({
+    fills: [expect.objectContaining({ type: "SOLID", opacity: 0.25 })],
+    radii: [18, 18, 18, 18],
+  });
+  for (const radius of [48, 36]) {
+    const glow = byBlur("LAYER_BLUR", radius);
+    expect(glow).toBeGreaterThan(0);
+    expect(glow).toBeLessThan(glass);
+    expect(section.nodes[glow]?.parent).toBe(section.nodes[glass]?.parent);
+  }
+  const dots = section.nodes.filter(
+    (node) => node.name === "::before" && node.width === 10,
+  );
+  expect(dots).toHaveLength(4);
+  for (const dot of dots) {
+    expect(dot.transform[2]).toBe(-20);
+    const row = section.nodes[dot.parent];
+    expect(dot.transform[5]).toBeCloseTo(((row?.height ?? 0) - 10) / 2, 0);
+    expect(row).toMatchObject({
+      fills: [
+        expect.objectContaining({
+          type: "SOLID",
+          opacity: 1,
+          color: { r: 1, g: 1, b: 1, a: 1 },
+        }),
+      ],
+    });
+  }
+  const text = section.nodes.find(
+    (node) =>
+      node.type === "TEXT" && node.characters === "Editable blurred text",
+  );
+  expect(text?.parent).toBe(byBlur("LAYER_BLUR", 4));
+  expect(byBlur("LAYER_BLUR", 6)).toBeGreaterThan(0);
+  expect(section.nodes[byBlur("LAYER_BLUR", 6)]).toMatchObject({
+    fills: [expect.objectContaining({ type: "IMAGE" })],
+  });
+
+  const fullPage = async () => {
+    await page
+      .getByRole("button", { name: "Capture full page to Figma", exact: true })
+      .click();
+  };
+  await fullPage();
+  expect((await read("transparent-page")).root).toMatchObject({ fills: [] });
+  await page.addStyleTag({
+    content: "body { background: rgb(12 34 56 / 50%); }",
+  });
+  await fullPage();
+  const body = await read("body-canvas");
+  expect(body.root).toMatchObject({
+    fills: [expect.objectContaining({ type: "SOLID", opacity: 0.5 })],
+  });
+  expect(
+    body.nodes.find((node) => node.parent === body.root?.id),
+  ).toMatchObject({ fills: [] });
+  await page.addStyleTag({ content: "html { background: #fff; }" });
+  await fullPage();
+  const html = await read("html-canvas");
+  expect(html.root).toMatchObject({
+    fills: [
+      expect.objectContaining({
+        type: "SOLID",
+        opacity: 1,
+        color: { r: 1, g: 1, b: 1, a: 1 },
+      }),
+    ],
+  });
+  expect(
+    html.nodes.find((node) => node.parent === html.root?.id),
+  ).toMatchObject({
+    fills: [expect.objectContaining({ type: "SOLID", opacity: 0.5 })],
+  });
+  expect(outbound).toEqual([]);
 });

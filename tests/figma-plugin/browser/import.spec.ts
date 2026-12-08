@@ -53,3 +53,30 @@ test("with auto layout off only the single-child page wrapper keeps a layout mod
     walk(child, (n) => n.props.layoutMode && modes.push(n.props.layoutMode));
   expect(modes).toEqual([]);
 });
+
+test("imports a transparent page with native glass, glows and timeline dots", async ({
+  plugin,
+}) => {
+  await plugin.start();
+  await plugin.importFile(fixture("../../fixtures/offline/fidelity.html"));
+  await expect(done(plugin.ui)).toBeVisible({ timeout: 45_000 });
+  const root = (await plugin.tree()).children?.[0];
+  expect(root).toMatchObject({ fills: [] });
+  const nodes: TreeNode[] = [];
+  if (root) walk(root, (node) => nodes.push(node));
+  expect(
+    nodes.filter((node) => node.name === "::before" && node.w === 10),
+  ).toHaveLength(4);
+  expect(
+    nodes.some((node) =>
+      node.effects?.some((effect) => effect.type === "BACKGROUND_BLUR"),
+    ),
+  ).toBe(true);
+  expect(
+    nodes.filter((node) =>
+      node.effects?.some((effect) => effect.type === "LAYER_BLUR"),
+    ).length,
+  ).toBeGreaterThanOrEqual(3);
+  expect(plugin.canaryHits).toEqual([]);
+  expect(plugin.outbound).toEqual([]);
+});

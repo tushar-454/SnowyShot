@@ -1,5 +1,5 @@
 import { SnowyEngine } from "@snowyshot/engine";
-import { toNativeScene, type NativeFrameNode } from "@snowyshot/engine/native";
+import { toNativeScene } from "@snowyshot/engine/native";
 import { settle } from "../renderer/render-stability";
 import {
   frameInit,
@@ -16,31 +16,7 @@ import {
  * a private MessagePort. It never touches the network or the Figma API.
  */
 
-const rgba =
-  /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i;
 const internalWarning = /^Font metrics approximated/;
-
-function pageBackground() {
-  for (const el of [document.documentElement, document.body]) {
-    const match = rgba.exec(getComputedStyle(el).backgroundColor.trim());
-    if (!match) continue;
-    const raw = match[4];
-    const alpha =
-      raw === undefined
-        ? 1
-        : raw.endsWith("%")
-          ? parseFloat(raw) / 100
-          : parseFloat(raw);
-    if (alpha > 0)
-      return {
-        r: +match[1]! / 255,
-        g: +match[2]! / 255,
-        b: +match[3]! / 255,
-        a: alpha,
-      };
-  }
-  return undefined;
-}
 
 function start(port: MessagePort) {
   const send = (message: FrameMessage, transfer: Transferable[] = []) =>
@@ -79,29 +55,8 @@ function start(port: MessagePort) {
         document.title.trim().slice(0, 200) || options.fallbackTitle;
       const bundle = toNativeScene(conversion.document, { title });
       const root = bundle.nodes[bundle.scene.roots[0] ?? 0];
-      if (root?.type === "FRAME") {
-        if (options.rootName) root.name = options.rootName.slice(0, 200);
-        // The browser paints the <html>/<body> background across the whole
-        // canvas, beyond the body box. Carry it onto the root frame unless the
-        // engine already produced a gradient or image background.
-        const canvas = pageBackground();
-        const plain = root.fills.every((fill) => fill.type === "SOLID");
-        const empty = !root.fills.some(
-          (fill) => fill.type !== "SOLID" || fill.color.a > 0,
-        );
-        if ((canvas && plain) || empty) {
-          const shade = options.scheme === "dark" ? 0.07 : 1;
-          (root as NativeFrameNode).fills = [
-            {
-              type: "SOLID",
-              color: canvas ?? { r: shade, g: shade, b: shade, a: 1 },
-              opacity: 1,
-              visible: true,
-              blend: "NORMAL",
-            },
-          ];
-        }
-      }
+      if (root?.type === "FRAME" && options.rootName)
+        root.name = options.rootName.slice(0, 200);
       for (const w of conversion.scene.warnings)
         if (!internalWarning.test(w)) warn(w);
       send(
