@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import {
+  analyzeScripts,
   csp,
+  likelyScriptDependent,
   parseSrcset,
   prepareDocument,
   placeholderImage,
@@ -177,5 +179,65 @@ describe("parseSrcset", () => {
       { url: "data:image/png;base64,AAAA", descriptor: "1x" },
       { url: "b.png", descriptor: "2x" },
     ]);
+  });
+});
+
+describe("script dependence", () => {
+  const phone = `<!doctype html><html><head><script>
+    const screens = { home: "<p>Hello</p>" };
+    function show(id){ document.getElementById("phoneScreen").innerHTML = screens[id]; }
+    show("home");
+  </script></head><body>
+    <header><h1>PeptoMemo</h1></header>
+    <div class="phone"><div id="phoneScreen"></div></div>
+  </body></html>`;
+
+  it("detects a script-filled phone screen that starts empty", () => {
+    const { stats, warnings } = prepare(phone);
+    expect(stats.scriptSignals).toMatchObject({
+      scripts: 1,
+      buildsDom: true,
+      emptyMounts: ["#phoneScreen"],
+    });
+    expect(warnings.join(" ")).toMatch(
+      /builds part of its layout with JavaScript \(#phoneScreen start empty\)/,
+    );
+    expect(likelyScriptDependent(stats.scriptSignals, 6)).toBe(true);
+  });
+
+  it("does not cry wolf for a static page with a harmless script", () => {
+    const { stats, warnings } = prepare(
+      "<body><h1>Hi</h1><p>Plenty of static words here.</p><script>console.log(1)</script></body>",
+    );
+    expect(stats.scriptSignals.emptyMounts).toEqual([]);
+    expect(warnings.join(" ")).not.toMatch(/builds part of its layout/);
+    expect(likelyScriptDependent(stats.scriptSignals, 200)).toBe(false);
+  });
+
+  it("ignores JSON data blocks and pages without scripts", () => {
+    const { stats } = prepare(
+      '<body><div id="x"></div><script type="application/ld+json">{"a":1}</script></body>',
+    );
+    expect(stats.scriptSignals.scripts).toBe(0);
+    expect(likelyScriptDependent(stats.scriptSignals, 1)).toBe(false);
+  });
+
+  it("flags template-driven pages and external scripts on sparse pages", () => {
+    const templ = analyzeScripts(
+      new DOMParser().parseFromString(
+        "<body><template><p>x</p></template><script>go()</script></body>",
+        "text/html",
+      ),
+    );
+    expect(templ.templates).toBe(1);
+    expect(likelyScriptDependent(templ, 500)).toBe(true);
+    const external = analyzeScripts(
+      new DOMParser().parseFromString(
+        '<body><script src="app.js"></script></body>',
+        "text/html",
+      ),
+    );
+    expect(likelyScriptDependent(external, 10)).toBe(true);
+    expect(likelyScriptDependent(external, 400)).toBe(false);
   });
 });

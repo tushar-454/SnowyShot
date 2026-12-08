@@ -6,6 +6,7 @@ import {
   test,
   walk,
   type TreeNode,
+  activity,
 } from "./support";
 
 const page = (title: string, extra = "") =>
@@ -93,11 +94,9 @@ test("cancelling while Figma fonts load leaves existing content untouched", asyn
     mimeType: "text/html",
     buffer: Buffer.from("<!doctype html><h1>Hello</h1>"),
   });
-  await expect(
-    plugin.ui.locator('li[aria-current="step"]', {
-      hasText: "Loading Figma fonts",
-    }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(activity(plugin.ui, "Loading Figma fonts")).toBeVisible({
+    timeout: 30_000,
+  });
   await plugin.ui.getByRole("button", { name: "Cancel" }).click();
   await plugin.page.evaluate(() => window.host.release());
   await expect(
@@ -115,11 +114,9 @@ test("cancelling after layers exist rolls every created layer back", async ({
   });
   const before = JSON.stringify(await plugin.tree());
   await plugin.importFile(fixtureFile("landing.html"));
-  await expect(
-    plugin.ui.locator('li[aria-current="step"]', {
-      hasText: "Creating native layers",
-    }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(activity(plugin.ui, "Creating native layers")).toBeVisible({
+    timeout: 30_000,
+  });
   // Layers are being created now: the page has more than the pre-existing frame.
   await expect
     .poll(async () => ((await plugin.tree()).children ?? []).length, {

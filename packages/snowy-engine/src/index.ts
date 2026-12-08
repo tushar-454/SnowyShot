@@ -88,6 +88,9 @@ async function analyze(
   const bengaliFamilies = new Set<string>();
   const skipped = new WeakSet<Element>();
   let elements = 0;
+  // Elements that are present but not drawn. Hidden-by-opacity content is
+  // usually something a script or animation reveals, so it is worth counting.
+  let invisible = 0;
   let totalRaster = 0;
   const embedded: Embed[] = [];
   const scopes = [...roots];
@@ -140,10 +143,12 @@ async function analyze(
       const css = getComputedStyle(element);
       if (css.display === "none" || css.opacity === "0") {
         skipped.add(element);
+        if (css.display !== "none") invisible++;
         continue;
       }
       if (css.visibility === "hidden") {
         skipped.add(element);
+        invisible++;
         if (element.children.length)
           policy.warn(
             "A hidden subtree may contain explicitly visible descendants.",
@@ -279,6 +284,10 @@ async function analyze(
       }
     }
   }
+  if (invisible)
+    policy.warn(
+      `${invisible} element(s) with opacity 0 or hidden visibility were skipped. If a script or animation shows them in a browser, they are missing from the import.`,
+    );
   return {
     elements,
     background,

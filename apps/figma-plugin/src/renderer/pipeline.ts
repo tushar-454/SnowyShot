@@ -3,6 +3,7 @@ import { convertInFrame } from "./frame-host";
 import type { ColorScheme } from "./css";
 import type { AssetResolver } from "./policy";
 import type { FrameResult } from "../frame/protocol";
+import { likelyScriptDependent, type ScriptSignals } from "./sanitizer";
 
 export interface Viewport {
   label: string;
@@ -38,6 +39,12 @@ export interface PageResult {
   title: string;
   engineWarnings: string[];
   elements: number;
+  /** What the page's scripts would have done; scripts are never run. */
+  scripts: ScriptSignals;
+  /** Probably missing content because the page needs JavaScript. */
+  scriptDependent: boolean;
+  /** Elements the sanitizer kept before conversion. */
+  sourceElements: number;
 }
 
 /**
@@ -78,7 +85,11 @@ export async function convertPage(
       200,
     );
   for (const message of outcome.warnings) options.warn(message);
+  const scripts = outcome.stats.scriptSignals;
   return {
+    scripts,
+    scriptDependent: likelyScriptDependent(scripts, outcome.elements),
+    sourceElements: outcome.stats.elements,
     bundle,
     report: outcome.report,
     title: outcome.title,

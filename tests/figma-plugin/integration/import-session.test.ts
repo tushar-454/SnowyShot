@@ -267,7 +267,7 @@ describe("ImportSession", () => {
     expect(t.figma.log.filter((l) => l.startsWith("zoom"))).toEqual([]);
   });
 
-  it("tolerates one layer failing: warns, keeps indices aligned, hides a stand-in", async () => {
+  it("tolerates one layer failing: warns, keeps indices aligned, keeps a visible stand-in", async () => {
     const t = setup({ existing: [{ x: 0, y: 0, width: 10, height: 10 }] });
     const original = t.figma.api.createText;
     (t.figma.api as { createText: () => MockNode }).createText = () => {

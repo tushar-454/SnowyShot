@@ -23,19 +23,19 @@ SnowyShot for Figma (`apps/figma-plugin`) turns a local `index.html`, a website 
 3. **Render** (`renderer/frame-host.ts`): the sanitized document is loaded into an offscreen `<iframe sandbox="allow-scripts">`, an opaque origin, with CSP `default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; script-src 'nonce-<random>'`. The only script is SnowyShot's own frame bundle (nonce-matched, built by `vite.frame.config.ts`); the page's scripts are already stripped. The frame cannot reach the UI document; it posts the result through a `MessageChannel` port handed over after a handshake, and the host ignores any message whose `event.source` is not the frame.
 4. **Validate** (UI side): the frame result is parsed with strict zod schemas, the node tree is checked (depth, count, ranges), and every asset's size and MIME type is matched against the scene before it is trusted.
 5. **Transfer**: typed `import.*` messages, chunked (`src/shared/messages.ts`), each carrying a job id. Stale or unknown job ids are dropped; asset messages are capped at 8 MB.
-6. **Import** (`src/main/import-job.ts`, `src/importer`): `ImportSession` builds the nodes, tracks every created node for rollback, honors cancel between steps, and inserts into the page that was current when the import started. Pre-existing content is never modified. On cancel or failure everything created is removed.
+6. **Import** (`src/main/import-job.ts`, `src/importer`): `ImportSession` builds the nodes, tracks every created node for rollback, runs as a state machine with one terminal message per job, an inactivity watchdog and a synchronous, authoritative cancel, and inserts into the page that was current when the import started. Pre-existing content is never modified. On cancel or failure everything created is removed.
 
 ## Importer details
 
-- Fonts (`font-manager.ts`): requested families are matched against `figma.listAvailableFontsAsync()`; a user font map is applied first, then style-aware fallback, then Inter; Bangla text falls back to Noto Sans Bengali metrics when the page font lacks the script. Replacements are reported; text is never dropped.
+- Fonts (`font-manager.ts`): requested families are matched against `figma.listAvailableFontsAsync()`; a user font map is applied first, then style-aware fallback, then Inter; Bangla text falls back to Noto Sans Bengali metrics when the page font lacks the script. Font list and loads are time-bounded (a timeout stops our wait, not Figma's call), retried once on timeout only, and the fallback is limited to installed families that actually load. Replacements are reported; text is never dropped. See [FIGMA_PLUGIN_RELIABILITY.md](FIGMA_PLUGIN_RELIABILITY.md).
 - Paints (`paint-writer.ts`): solid, linear/radial/angular gradients, image fills (bytes from the asset table via `figma.createImage`), strokes, shadows and blurs.
-- Vectors: `setVectorNetworkAsync`. Individual layer failures produce a hidden "(not imported)" frame and a warning instead of aborting the import.
+- Vectors: `setVectorNetworkAsync`. Individual layer failures produce a visible empty "(not imported)" frame (size, layout and position kept, so children survive) and a warning instead of aborting the import.
 - Optional design-system output (color styles, text styles, variables, components) is off by default and implemented only where Figma's API is stable; there are no variants.
 - Auto layout is applied where Figit inferred it; the toggle turns it off.
 
 ## UI
 
-React 19, Tailwind 4, zustand. Figma theme variables with light and dark tokens, 4px spacing, 420 × 560 default window. Screens: Home (Upload / HTML code tabs, viewport presets, collapsed Advanced settings), Pages (ZIP picker), Processing (real stages and a progress bar, Cancel), Review (when auto-import is off), Done (summary and conversion report), Failed/Cancelled. State lives in `src/ui/store.ts`; effects in `src/ui/controller.ts`; the UI↔main transport in `src/ui/transport.ts` is the only code that touches `parent.postMessage`.
+React 19, Tailwind 4, zustand. Figma theme variables with light and dark tokens, 4px spacing, 420 × 560 default window. Screens: Home (Upload / HTML code tabs, viewport presets, collapsed Advanced settings), Pages (ZIP picker), Processing (one overall progress scale below 100% until completion, real counts, details collapsed, Cancel with a bounded escape), Review (when auto-import is off), Done (summary and conversion report), Failed/Cancelled. State lives in `src/ui/store.ts`; effects in `src/ui/controller.ts`; the UI↔main transport in `src/ui/transport.ts` is the only code that touches `parent.postMessage`.
 
 ## Why URL import is omitted
 

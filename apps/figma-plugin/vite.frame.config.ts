@@ -4,6 +4,11 @@ import { resolve } from "node:path";
 // The measurement bundle runs inside the opaque-origin render frame. One IIFE,
 // no external requests, injected into the sanitized document with a CSP nonce.
 export default defineConfig({
+  define: {
+    __SNOWYSHOT_BUILD__: JSON.stringify(
+      process.env.SNOWYSHOT_BUILD_ID ?? "dev",
+    ),
+  },
   logLevel: "warn",
   build: {
     outDir: "dist-frame",

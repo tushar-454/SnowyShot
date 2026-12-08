@@ -13,7 +13,13 @@ const root = resolve(import.meta.dirname, "..");
 const dist = resolve(root, "dist");
 const watch = process.argv.includes("--watch");
 
+const version = JSON.parse(
+  await readFile(resolve(root, "package.json"), "utf8"),
+).version;
+
 async function once() {
+  // One id for all three bundles of this build, so they can verify each other.
+  process.env.SNOWYSHOT_BUILD_ID = `${version}-${Date.now().toString(36)}`;
   await rm(dist, { recursive: true, force: true });
   await mkdir(dist, { recursive: true });
   await build({ configFile: resolve(root, "vite.main.config.ts"), root });
@@ -54,7 +60,9 @@ async function once() {
         `${f} ${((await stat(resolve(dist, f))).size / 1024).toFixed(0)} KB`,
     ),
   );
-  console.log(`Built ${sizes.join(", ")} -> ${dist}`);
+  console.log(
+    `Built ${sizes.join(", ")} -> ${dist} (build ${process.env.SNOWYSHOT_BUILD_ID})`,
+  );
 }
 
 await once();

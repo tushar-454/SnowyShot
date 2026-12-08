@@ -8,6 +8,7 @@ import {
   readFixture,
   test,
   type Plugin,
+  activity,
 } from "./support";
 
 /**
@@ -94,11 +95,9 @@ test("processing state with real progress, in both themes", async ({
 }) => {
   await plugin.start({ gate: "fonts" });
   await plugin.importFile(fixture("landing.html"));
-  await expect(
-    plugin.ui.locator('li[aria-current="step"]', {
-      hasText: "Loading Figma fonts",
-    }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(activity(plugin.ui, "Loading Figma fonts")).toBeVisible({
+    timeout: 30_000,
+  });
   await shot(plugin, "processing-light");
   await dark(plugin);
   await shot(plugin, "processing-dark");
