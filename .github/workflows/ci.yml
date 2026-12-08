@@ -43,4 +43,5 @@ jobs:
         with:
           name: snowyshot-chromium
           path: apps/extension/.output/snowyshot-*-chrome.zip
+          include-hidden-files: true
           if-no-files-found: error
