@@ -29,16 +29,18 @@ export function safeName(input: string, fallback = "snowyshot") {
 }
 
 function copyWithEvent(mime: string, data: string) {
+  let handled = false;
   const handler = (event: ClipboardEvent) => {
     if (!event.clipboardData) return;
     event.clipboardData.clearData();
     event.clipboardData.setData(mime, data);
     event.stopImmediatePropagation();
     event.preventDefault();
+    handled = true;
   };
   window.addEventListener("copy", handler, { capture: true, once: true });
   try {
-    if (!document.execCommand("copy"))
+    if (!document.execCommand("copy") || !handled)
       throw new Error("Clipboard unavailable. Focus this tab and retry.");
   } finally {
     window.removeEventListener("copy", handler, true);

@@ -25,10 +25,15 @@ export default defineConfig({
     },
     commands: {
       "open-toolbar": {
-        description: "Open SnowyShot",
+        description: "Toggle SnowyShot toolbar",
         suggested_key: { default: "Alt+Shift+S" },
       },
-      "select-element": { description: "Select elements for Figma capture" },
+      "select-element": { description: "Capture an element to Figma" },
+      "capture-page": { description: "Capture full page to Figma" },
+      "capture-viewport": { description: "Screenshot viewport" },
+      inspect: { description: "Inspect element" },
+      measure: { description: "Measure spacing" },
+      color: { description: "Sample element color" },
     },
   },
   zip: { name: "snowyshot", excludeSources: ["**/test-results/**"] },

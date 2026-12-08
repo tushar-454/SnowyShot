@@ -23,22 +23,22 @@ In Figma Desktop choose **Plugins → Development → Import plugin from manifes
 
 1. Open the extension’s **Details** and enable **Allow access to file URLs**.
 2. Open your HTML file directly in the browser. You can use [the bundled fixture](tests/fixtures/offline/index.html).
-3. Open SnowyShot and click **Capture full page**, or use **Select elements**. Shift-click to add selections.
-4. After conversion, click **Copy to Figma** and paste into a Figma Design document. Expand any conversion warnings to see which resources or styles were approximate.
-5. To keep a portable copy, click **Save**. Open the file later in **Settings → Capture library**.
+3. Open SnowyShot and choose **Capture full page to Figma** or **Capture element to Figma**. For multiple elements, use **Figma actions → Select multiple elements**, click the elements, and finish with **Capture selection**.
+4. Once SnowyShot reports **Copied to Figma**, paste into a Figma Design document. If automatic copying fails, use **Copy to Figma**. Open **Capture details** to review conversion warnings.
+5. To keep a portable copy, choose **Save** under **Capture details** or **Figma actions**. Open the file later in **Settings → Capture library**.
 
 Capture works offline. Figma may need its own connectivity and fonts.
 
-| Tool                  | Workflow                                                                                                         |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Figma                 | Capture the page, a selected element, or multiple elements. Copy native Kiwi data or save a portable archive.    |
-| Inspect and Measure   | Inspect computed CSS, dimensions, margins, padding, and gaps. Select two elements to measure the edge distances. |
-| Assets and Typography | Search image, SVG and font sources, copy URLs, preview available assets or export a ZIP.                         |
-| Color and Contrast    | Sample pixels or element styles, extract a palette, and check WCAG contrast thresholds.                          |
-| Responsive            | Set a preset or custom viewport and DPR. Capture at that size or restore the original view.                      |
-| Screenshot            | Capture the viewport, full page, region, or element. Save PNG, JPEG, or WebP. Copy PNG on secure origins.        |
-| Media                 | Play the page’s video or audio and download supported direct sources with Chromium’s download manager.           |
-| Settings              | Set theme, toolbar visibility, shortcuts, local history, screenshot preferences, and backups.                    |
+| Tool                  | Workflow                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Figma                 | Capture the page, a selected element, or multiple elements. Copy native Kiwi data or save a portable archive.                        |
+| Inspect and Measure   | Inspect computed CSS, dimensions, margins, padding, and gaps. Click a reference and hover another element to measure edge distances. |
+| Assets and Typography | Search image, SVG and font sources, copy URLs, preview available assets or export a ZIP.                                             |
+| Color and Contrast    | Sample pixels or element styles, extract a palette, and check WCAG contrast thresholds.                                              |
+| Responsive            | Set a preset or custom viewport and DPR. Capture at that size or restore the original view.                                          |
+| Screenshot            | Capture the viewport, full page, region, or element. Save PNG, JPEG, or WebP. Copy PNG on secure origins.                            |
+| Media                 | Play the page’s video or audio and download supported direct sources with Chromium’s download manager.                               |
+| Settings              | Set theme, toolbar visibility, shortcuts, local history, screenshot preferences, and backups.                                        |
 
 ## Permissions
 

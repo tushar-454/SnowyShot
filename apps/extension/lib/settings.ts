@@ -14,6 +14,10 @@ export const tools = [
   "Settings",
 ] as const;
 export type Tool = (typeof tools)[number];
+export const figmaModes = ["full", "single", "multiple"] as const;
+export type FigmaMode = (typeof figmaModes)[number];
+export const colorFormats = ["HEX", "RGB", "RGBA", "HSL", "HSLA"] as const;
+
 export const settingsSchema = z.strictObject({
   version: z.literal(1),
   theme: z.enum(["system", "dark", "light"]),
@@ -22,6 +26,9 @@ export const settingsSchema = z.strictObject({
   history: z.boolean(),
   retention: z.number().int().min(1).max(100),
   format: z.enum(["png", "jpeg", "webp"]),
+  screenshotOutput: z.enum(["download", "copy", "preview"]).default("preview"),
+  colorFormat: z.enum(colorFormats).default("HEX"),
+  figmaMode: z.enum([...figmaModes, "last"]).default("full"),
   quality: z.number().int().min(10).max(100),
   highResolution: z.boolean(),
   localAssets: z.boolean(),
@@ -36,6 +43,9 @@ export const defaults: Settings = {
   history: false,
   retention: 20,
   format: "png",
+  screenshotOutput: "preview",
+  colorFormat: "HEX",
+  figmaMode: "full",
   quality: 90,
   highResolution: true,
   localAssets: true,

@@ -17,6 +17,7 @@ import {
   getSettings,
   setSettings,
   settingsSchema,
+  colorFormats,
   type Settings,
   tools,
 } from "../../lib/settings";
@@ -133,7 +134,8 @@ function Options() {
             ))}
           </div>
           <label className="ss-field">
-            Select elements shortcut (Alt + Shift + letter)
+            Capture element shortcut while toolbar is open (Alt + Shift +
+            letter)
             <input
               maxLength={1}
               pattern="[A-Z]"
@@ -185,6 +187,56 @@ function Options() {
               {![5, 10, 20, 50, 100].includes(settings.retention) && (
                 <option>{settings.retention}</option>
               )}
+            </select>
+          </label>
+          <label className="ss-field">
+            Primary Figma action
+            <select
+              value={settings.figmaMode}
+              onChange={(event) =>
+                update({
+                  ...settings,
+                  figmaMode: event.target.value as Settings["figmaMode"],
+                })
+              }
+            >
+              <option value="full">Full page</option>
+              <option value="single">Single element</option>
+              <option value="multiple">Multiple elements</option>
+              <option value="last">Repeat last mode</option>
+            </select>
+          </label>
+          <label className="ss-field">
+            Color copy format
+            <select
+              value={settings.colorFormat}
+              onChange={(event) =>
+                update({
+                  ...settings,
+                  colorFormat: event.target.value as Settings["colorFormat"],
+                })
+              }
+            >
+              {colorFormats.map((format) => (
+                <option key={format}>{format}</option>
+              ))}
+            </select>
+          </label>
+          <label className="ss-field">
+            Screenshot output
+            <select
+              value={settings.screenshotOutput}
+              onChange={(event) =>
+                update({
+                  ...settings,
+                  screenshotOutput: event.target
+                    .value as Settings["screenshotOutput"],
+                })
+              }
+            >
+              <option value="preview">Preview</option>
+              <option value="download">Download</option>
+              <option value="copy">Copy image</option>
             </select>
           </label>
           <label className="ss-field">

@@ -126,6 +126,8 @@ async function handle(
         request.highResolution,
         request.rect,
       );
+    case "shortcuts":
+      return chrome.commands.getAll();
     case "screen.status":
       return hasEmulation(id);
     case "emulate":
@@ -201,11 +203,18 @@ export default defineBackground(() => {
     return true;
   });
   chrome.commands.onCommand.addListener((command, tab) => {
-    if (tab)
-      void openInTab(
-        tab,
-        command === "select-element" ? "select" : "open",
-      ).catch(async (error) => {
+    const actions: Partial<Record<string, Action>> = {
+      "open-toolbar": "toggle",
+      "select-element": "select",
+      "capture-page": "capture",
+      "capture-viewport": "screenshot",
+      inspect: "inspect",
+      measure: "measure",
+      color: "color",
+    };
+    const action = actions[command];
+    if (tab && action)
+      void openInTab(tab, action).catch(async (error) => {
         if (tab.id != null)
           await chrome.action
             .setBadgeText({ tabId: tab.id, text: "!" })

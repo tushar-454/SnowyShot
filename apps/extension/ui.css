@@ -140,10 +140,19 @@
     0 3px 8px #14233518;
 }
 .ss-rail {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 3px;
   padding: 5px;
-  max-height: calc(100vh - 18px);
+}
+.ss-rail > button {
+  flex-shrink: 0;
+}
+.ss-tools {
+  display: grid;
+  gap: 3px;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -190,6 +199,7 @@
 }
 .ss-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
   overflow: auto;
@@ -282,6 +292,7 @@
 }
 .ss-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 0;
   margin: 0;
@@ -475,4 +486,118 @@
 }
 .ss-library summary {
   cursor: pointer;
+}
+
+.ss-rail .ss-split {
+  display: flex;
+  align-items: center;
+}
+.ss-rail .ss-tool {
+  display: grid;
+  justify-items: start;
+}
+.ss-rail .ss-more {
+  width: 17px;
+  border-left-color: var(--line);
+  border-radius: 0 5px 5px 0;
+}
+.ss-rail button:focus-visible {
+  outline-offset: -2px;
+}
+.ss-actions,
+.ss-action-list {
+  display: grid;
+  gap: 5px;
+}
+.ss-action-list > button {
+  justify-content: flex-start;
+}
+.ss-asset-thumb {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  background: var(--base);
+  border-radius: 4px;
+}
+.ss-selected {
+  outline: 2px solid var(--focus);
+}
+.ss-size {
+  max-width: min(55vw, 260px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ss-popup {
+  min-height: 0;
+}
+.ss-popup .ss-intro {
+  padding: 9px 12px;
+}
+.ss-popup .ss-intro img {
+  width: 30px;
+  height: 30px;
+}
+.ss-popup .ss-intro button {
+  margin-left: auto;
+}
+.ss-popup main {
+  gap: 5px;
+}
+.ss-popup main > button {
+  justify-content: flex-start;
+}
+.ss-popup kbd {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ss-css dd {
+  min-width: 0;
+}
+.ss-app .ss-css-copy {
+  min-height: 24px;
+  justify-content: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.ss-region-surface {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.ss-tooltip {
+  position: fixed;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 4px 7px;
+  box-shadow: 0 3px 8px #14233528;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ss-panel button,
+.ss-popup button {
+  overflow-wrap: anywhere;
+}
+.ss-panel details > summary {
+  cursor: pointer;
+}
+
+.ss-asset > :is(button, svg, img, input) {
+  flex-shrink: 0;
+}
+.ss-css > div {
+  padding: 2px 0;
+  align-items: start;
+}
+.ss-app .ss-css-copy:not(:hover):not(:focus-visible) {
+  background: transparent;
+  border-color: transparent;
 }

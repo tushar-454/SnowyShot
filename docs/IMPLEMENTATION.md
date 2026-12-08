@@ -64,3 +64,18 @@ Import hang, progress and cancel defects were fixed in the plugin. The shared en
 The first GitHub Actions visual run on Chrome for Testing 159.0.8154.6 reported 11,631 differing pixels. A local run on the same browser reproduced a strip from the top of the page repeated at the bottom of the exported viewport. Standard viewport capture now uses Chromium’s active-tab screenshot API first. Device emulation still uses the debugger first.
 
 The visual test invokes the browser action to grant `activeTab` and hides the password field only while taking the reference image. The extension masks the field during export and restores it afterward. The 0.1% pixel tolerance is unchanged. CI uploads the reference, export and difference images if the comparison fails.
+
+## Browser extension UX pass
+
+- **Discovery.** Audited the popup, rail, selection handlers, tool panels, settings and browser services. Re-ran the original build and all six Chrome interaction, offline and visual tests. The default Playwright browser was absent locally. Installed Chrome ran via the existing CDP install path.
+- **Tool workflows.** Connected single-element selection to capture, added automatic native clipboard output and a retry on failure, and made screenshot output configurable. Inspectors show essentials on hover. Measurement keeps a reusable reference. Color sampling copies the selected format. Asset downloads remain available from each row. Responsive presets apply immediately.
+- **Toolbar and popup.** Added direct capture actions, split controls, compact quick actions and assignable commands. A pinned inspector element can feed capture and screenshot actions. The rail remains draggable and collapsible in the existing Shadow DOM.
+- **Preferences and feedback.** Extended the version-one settings schema with defaults and retained preference imports. Added output status and clipboard recovery. Kept screenshot and asset payloads ephemeral except for explicit saves and opt-in history.
+- **Visual polish.** Reviewed screenshots of packaged browser surfaces. Long asset URLs had pushed controls out of view in the asset panel. The panel uses a bounded grid track and keeps row actions visible. Both themes retain the original palette.
+- **Reliability and delivery.** See [Browser extension UX audit](BROWSER_EXTENSION_UX.md) for measured workflows, test boundaries and remaining manual checks.
+
+The UX pass production build is **apps/extension/.output/chrome-mv3**. The updated **apps/extension/.output/snowyshot-0.1.0-chrome.zip** is 2,089,188 bytes, and all 26 ZIP files match the unpacked build byte for byte. Its SHA-256 is `0a66dd2bc99fc3cdb6e47d7aff5de356cd6852ebf4348f967ec03047c42ec03b`.
+
+The final `pnpm check` passed formatting, ESLint, TypeScript, 192 Vitest tests and Knip. The packaged build passed all 11 Playwright checks in Chrome 158.0.8127.107 and Brave 158.1.100.59. Each run covered seven interaction tests, two offline tests and two visual tests. The packaged app captures were reviewed for light and dark themes, a 390-pixel browser viewport, 125% browser zoom, an edge-positioned toolbar, long asset URLs, measurement overlays and success and recovery states. The rail keeps Close and Collapse visible when the tool list scrolls.
+
+Local evidence is in `test-results/extension-ux-chrome/` and `test-results/extension-ux-brave/`, including `run.log` and UI screenshots. Offline evidence includes a self-contained file, the bundled file fixture with local CSS, images and fonts, and a localhost document captured after going offline. Actual Figma Design paste, native OS EyeDropper selection and platform browser prompt appearance remain manual verification items.

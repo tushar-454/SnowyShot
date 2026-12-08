@@ -1,3 +1,8 @@
+import { once } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { dirname } from "node:path";
+import { pathToFileURL } from "node:url";
 import { importCapture } from "../../packages/snowy-engine/src/archive";
 import { inspectClipboard } from "../../packages/snowy-engine/src/clipboard";
 import { expect, test, offlineFixture, archiveFrom } from "./fixtures";
@@ -27,18 +32,16 @@ test("file URL works offline with local CSS, JavaScript, fonts, vectors and imag
   );
   await extension.open(page);
   await page.getByRole("button", { name: "Inspect", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Select element", exact: true })
-    .click();
-  await page.locator("#card-alpha h2").click();
+  await page.locator("#card-alpha h2").hover();
   await expect(
     page.getByRole("region", { name: "Inspect panel" }),
   ).toContainText("Padding");
 
-  await page.getByRole("button", { name: "Figma", exact: true }).click();
-  await page.getByRole("button", { name: "Full page", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Capture full page to Figma", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Copy to Figma", exact: true }),
+    page.getByRole("status").filter({ hasText: "Copied to Figma" }),
   ).toBeVisible({ timeout: 30_000 });
   const file = await archiveFrom(page);
   const capture = await importCapture(file);
@@ -65,12 +68,6 @@ test("file URL works offline with local CSS, JavaScript, fonts, vectors and imag
     ]),
   );
 
-  await page
-    .getByRole("button", { name: "Copy to Figma", exact: true })
-    .click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Figma design copied." }),
-  ).toBeVisible();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const html = await page.evaluate(async () => {
     const items = await navigator.clipboard.read();
@@ -82,8 +79,9 @@ test("file URL works offline with local CSS, JavaScript, fonts, vectors and imag
   });
   expect(html).toMatch(/data-buffer/);
 
-  await page.getByRole("button", { name: "Screenshot", exact: true }).click();
-  await page.getByRole("button", { name: "Viewport", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Screenshot viewport", exact: true })
+    .click();
   await expect(
     page.getByRole("img", { name: /Screenshot preview/ }),
   ).toBeVisible();
@@ -101,4 +99,52 @@ test("file URL works offline with local CSS, JavaScript, fonts, vectors and imag
     options.getByText("Capture imported.", { exact: true }),
   ).toBeVisible();
   expect(outbound).toEqual([]);
+});
+
+test("captures self-contained files and an already loaded localhost page offline", async ({
+  extension,
+}, testInfo) => {
+  test.skip(
+    process.env.SNOWY_CDP_INSTALL !== "1",
+    "Loopback activeTab requires the browser action harness.",
+  );
+  const html =
+    "<!doctype html><title>Inline fixture</title><style>h1{color:#164968}</style><h1>Local offline content</h1>";
+  const server = createServer((_, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" });
+    response.end(html);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Loopback fixture unavailable");
+  await extension.setFileAccess();
+  const page = await extension.context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await extension.activateBrowserAction(page);
+    await extension.open(page, "inspect");
+    await extension.context.setOffline(true);
+    await page
+      .getByRole("button", { name: "Capture full page to Figma", exact: true })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Copied to Figma" }),
+    ).toBeVisible();
+    const file = testInfo.outputPath("self-contained.html");
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, html);
+    await page.goto(pathToFileURL(file).href);
+    await extension.open(page, "select");
+    await page.getByRole("heading", { name: "Local offline content" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Copied to Figma" }),
+    ).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
 });

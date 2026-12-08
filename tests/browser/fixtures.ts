@@ -8,6 +8,7 @@ import {
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import type { Action } from "../../apps/extension/lib/messages";
 import { pathToFileURL } from "node:url";
 
 const extensionPath = resolve("apps/extension/.output/chrome-mv3");
@@ -20,10 +21,7 @@ type Installed = {
   id: string;
   setFileAccess: (allowed?: boolean) => Promise<void>;
   activateBrowserAction: (page: Page) => Promise<void>;
-  open: (
-    page: Page,
-    action?: "open" | "select" | "capture" | "screenshot",
-  ) => Promise<void>;
+  open: (page: Page, action?: Action) => Promise<void>;
 };
 
 export const test = base.extend<{
@@ -112,7 +110,7 @@ export const test = base.extend<{
           .toBe(allowed);
         await page.close();
       };
-      const open = async (tab: Page, action = "open") => {
+      const open = async (tab: Page, action: Action = "open") => {
         await tab.bringToFront();
         const controller = await context.newPage();
         await controller.goto(`chrome-extension://${id}/popup.html`);
@@ -127,9 +125,10 @@ export const test = base.extend<{
         );
         await controller.close();
         expect(response).toEqual({ ok: true });
-        await expect(
-          tab.getByRole("toolbar", { name: "SnowyShot tools" }),
-        ).toBeVisible();
+        if (action !== "toggle")
+          await expect(
+            tab.getByRole("toolbar", { name: "SnowyShot tools" }),
+          ).toBeVisible();
       };
       const activateBrowserAction = async (target: Page) => {
         await target.bringToFront();
@@ -166,8 +165,13 @@ export const test = base.extend<{
 
 export async function archiveFrom(page: Page) {
   const panel = page.getByRole("region", { name: "Figma panel" });
+  const save = panel.getByRole("button", { name: "Save", exact: true });
+  if (!(await save.isVisible()))
+    await page
+      .getByRole("button", { name: "Capture details", exact: true })
+      .click();
   const download = page.waitForEvent("download");
-  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await save.click();
   const path = await (await download).path();
   return new Blob([new Uint8Array(await readFile(path))]);
 }

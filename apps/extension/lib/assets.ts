@@ -137,12 +137,14 @@ export async function discoverAssets(signal: AbortSignal, media: boolean) {
 }
 
 export async function assetBlob(asset: Asset, signal: AbortSignal) {
+  signal.throwIfAborted();
   if (asset.blob) return asset.blob;
   if (asset.element instanceof SVGSVGElement) return exportSvg(asset.element);
   let blob: Blob;
   try {
     blob = await pageResource(asset.source, signal);
   } catch (error) {
+    signal.throwIfAborted();
     if (!(asset.element instanceof HTMLImageElement)) throw error;
     blob = await canvasBlob(
       asset.element,
@@ -150,6 +152,7 @@ export async function assetBlob(asset: Asset, signal: AbortSignal) {
       asset.element.naturalHeight,
     );
   }
+  signal.throwIfAborted();
   if (blob.type === "image/svg+xml") {
     const parsed = new DOMParser().parseFromString(
       await blob.text(),

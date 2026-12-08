@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
-import { Download, Search, Package, Clipboard, Eye } from "lucide-react";
+import {
+  Download,
+  Search,
+  Package,
+  Clipboard,
+  Eye,
+  Image as ImageIcon,
+} from "lucide-react";
 import {
   assetBlob,
   assetFileName,
@@ -10,17 +17,92 @@ import {
 import { copyText, describe, saveBlob } from "../lib/actions";
 import { send } from "../lib/messages";
 
-type Props = { media: boolean; report: (message: string) => void };
+type Props = {
+  media: boolean;
+  initialFilter?: string;
+  report: (message: string) => void;
+};
 type Preview = { url: string; name: string; size: number; type: string };
-export function AssetsPanel({ media, report }: Props) {
+function assetLabel(source: string) {
+  if (source.startsWith("data:")) return "Embedded resource";
+  try {
+    const url = new URL(source);
+    if (url.protocol === "blob:") return "Page resource";
+    return (
+      decodeURIComponent(
+        url.pathname.split("/").filter(Boolean).at(-1) || url.hostname,
+      ) || source
+    );
+  } catch {
+    return source;
+  }
+}
+
+function AssetThumbnail({ asset }: { asset: Asset }) {
+  const [url, setUrl] = useState("");
+  const image = asset.element;
+  useEffect(() => {
+    if (!(image instanceof HTMLImageElement || image instanceof SVGSVGElement))
+      return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    if (image instanceof SVGSVGElement) {
+      void assetBlob(asset, controller.signal)
+        .then((blob) => {
+          if (!controller.signal.aborted) {
+            url = URL.createObjectURL(blob);
+            setUrl(url);
+          }
+        })
+        .catch(() => {});
+    } else if (image.complete && image.naturalWidth) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 48;
+      const scale = 48 / Math.max(image.naturalWidth, image.naturalHeight);
+      const width = image.naturalWidth * scale;
+      const height = image.naturalHeight * scale;
+      try {
+        canvas
+          .getContext("2d")
+          ?.drawImage(
+            image,
+            (48 - width) / 2,
+            (48 - height) / 2,
+            width,
+            height,
+          );
+        canvas.toBlob((blob) => {
+          if (!blob || controller.signal.aborted) return;
+          url = URL.createObjectURL(blob);
+          setUrl(url);
+        });
+      } catch {
+        // A cross-origin image may be visible without readable pixels.
+      }
+    }
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [asset, image]);
+  return url ? (
+    <img className="ss-asset-thumb" src={url} alt="" />
+  ) : (
+    <ImageIcon size={18} aria-hidden="true" />
+  );
+}
+
+export function AssetsPanel({ media, initialFilter = "All", report }: Props) {
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState(initialFilter);
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
   const [job, setJob] = useState<number>();
   const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lifetime] = useState(() => new AbortController());
+  useEffect(() => () => lifetime.abort(), [lifetime]);
   useEffect(() => {
     const controller = new AbortController();
     void discoverAssets(controller.signal, media).then(setAssets, (error) => {
@@ -69,17 +151,21 @@ export function AssetsPanel({ media, report }: Props) {
   }, [job, report]);
 
   const run = async (task: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
     try {
       await task();
     } catch (error) {
-      report(describe(error));
+      if (!lifetime.signal.aborted) report(describe(error));
     } finally {
-      setBusy(false);
+      if (!lifetime.signal.aborted) setBusy(false);
     }
   };
   const getBlob = (asset: Asset) =>
-    assetBlob(asset, AbortSignal.timeout(10_000));
+    assetBlob(
+      asset,
+      AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]),
+    );
   const download = (asset: Asset, index: number) =>
     run(async () => {
       if (media) {
@@ -105,7 +191,9 @@ export function AssetsPanel({ media, report }: Props) {
           );
       }
       const blob = await getBlob(asset);
+      lifetime.signal.throwIfAborted();
       saveBlob(blob, assetFileName(asset, blob, index));
+      report("Asset download started.");
     });
   const pack = () =>
     run(async () => {
@@ -126,16 +214,20 @@ export function AssetsPanel({ media, report }: Props) {
           names.add(unique);
           zip.file(unique, await blob.arrayBuffer());
         } catch {
+          lifetime.signal.throwIfAborted();
           failed++;
         }
       }
       if (!names.size)
         throw new Error("The selected assets were unavailable offline.");
-      saveBlob(
-        await zip.generateAsync({ type: "blob" }),
-        "snowyshot-assets.zip",
+      const blob = await zip.generateAsync({ type: "blob" });
+      lifetime.signal.throwIfAborted();
+      saveBlob(blob, "snowyshot-assets.zip");
+      report(
+        failed
+          ? `ZIP download started. ${failed} selected asset(s) could not be exported.`
+          : "Asset ZIP download started.",
       );
-      if (failed) report(`${failed} selected asset(s) could not be exported.`);
     });
   const visible = assets?.filter(
     (asset) =>
@@ -181,6 +273,19 @@ export function AssetsPanel({ media, report }: Props) {
           <button onClick={() => setPreview(undefined)}>Close preview</button>
         </div>
       )}
+      {!media && !!selected.length && (
+        <div className="ss-row">
+          <button
+            disabled={busy}
+            onClick={(event) => {
+              if (event.nativeEvent.isTrusted) void pack();
+            }}
+          >
+            <Package size={15} /> Download ZIP ({selected.length})
+          </button>
+          <button onClick={() => setSelected([])}>Clear selection</button>
+        </div>
+      )}
       {!assets && <p role="status">Scanning the displayed page…</p>}
       {visible?.length === 0 && (
         <p>{query ? "No matching sources." : "No supported sources found."}</p>
@@ -203,25 +308,38 @@ export function AssetsPanel({ media, report }: Props) {
                   }
                 />
               )}
+              {!media && ["Image", "SVG"].includes(asset.kind) && (
+                <AssetThumbnail asset={asset} />
+              )}
               <div className="ss-asset-text">
                 <strong>
                   {asset.kind}
                   {asset.width ? ` · ${asset.width} × ${asset.height}` : ""}
                 </strong>
-                <span title={asset.source}>
-                  {asset.source.startsWith("data:")
-                    ? "Embedded resource"
-                    : asset.source}
-                </span>
+                <span title={asset.source}>{assetLabel(asset.source)}</span>
               </div>
               <button
-                title="Copy source"
-                aria-label="Copy source"
+                title={
+                  asset.source === "Inline SVG" ? "Copy SVG" : "Copy source URL"
+                }
+                aria-label={
+                  asset.source === "Inline SVG" ? "Copy SVG" : "Copy source URL"
+                }
                 onClick={(event) => {
-                  if (event.nativeEvent.isTrusted)
-                    void copyText(asset.source).catch((error) =>
-                      report(describe(error)),
-                    );
+                  if (!event.nativeEvent.isTrusted) return;
+                  const value =
+                    asset.source === "Inline SVG"
+                      ? getBlob(asset).then((blob) => blob.text())
+                      : Promise.resolve(asset.source);
+                  void value.then(copyText).then(
+                    () =>
+                      report(
+                        asset.source === "Inline SVG"
+                          ? "SVG copied."
+                          : "Source URL copied.",
+                      ),
+                    (error) => report(describe(error)),
+                  );
                 }}
               >
                 <Clipboard size={14} />
@@ -242,6 +360,7 @@ export function AssetsPanel({ media, report }: Props) {
                   } else
                     void run(async () => {
                       const blob = await getBlob(asset);
+                      lifetime.signal.throwIfAborted();
                       setPreview({
                         url: URL.createObjectURL(blob),
                         size: blob.size,
@@ -269,16 +388,6 @@ export function AssetsPanel({ media, report }: Props) {
       </ul>
       {visible && visible.length > 150 && (
         <p>Showing the first 150 sources. Search to narrow the list.</p>
-      )}
-      {!media && !!selected.length && (
-        <button
-          disabled={busy}
-          onClick={(event) => {
-            if (event.nativeEvent.isTrusted) void pack();
-          }}
-        >
-          <Package size={15} /> Download ZIP ({selected.length})
-        </button>
       )}
       {media && (
         <>

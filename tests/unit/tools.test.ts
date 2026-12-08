@@ -83,3 +83,25 @@ test("bounds privileged local reads to normalized supported sibling assets", () 
     ),
   ).toThrow();
 });
+
+test("fills new output preferences in a saved version-one backup", () => {
+  const legacy = {
+    version: 1,
+    theme: "dark",
+    hidden: ["Media"],
+    autoLayout: false,
+    history: true,
+    retention: 50,
+    format: "jpeg",
+    quality: 80,
+    highResolution: false,
+    localAssets: true,
+    shortcut: "Q",
+  };
+  expect(settingsSchema.parse(legacy)).toEqual({
+    ...legacy,
+    screenshotOutput: "preview",
+    colorFormat: "HEX",
+    figmaMode: "full",
+  });
+});

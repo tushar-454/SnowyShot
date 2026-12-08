@@ -1,39 +1,49 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Camera, Layers3, ScanLine, Settings2 } from "lucide-react";
+import {
+  Camera,
+  Layers3,
+  MousePointer2,
+  PanelRight,
+  Pipette,
+  ScanLine,
+  Settings2,
+} from "lucide-react";
 import { type Action, send } from "../../lib/messages";
 import { describe } from "../../lib/actions";
-import { db } from "../../lib/db";
 import { getSettings, type Settings } from "../../lib/settings";
 import "../../ui.css";
 
+const actions = [
+  { action: "capture", label: "Capture full page to Figma", icon: Layers3 },
+  { action: "select", label: "Capture element to Figma", icon: ScanLine },
+  { action: "screenshot-full", label: "Full-page screenshot", icon: Camera },
+  { action: "inspect", label: "Inspect webpage", icon: MousePointer2 },
+  { action: "color", label: "Sample element color", icon: Pipette },
+] as const;
+
 function Popup() {
   const [theme, setTheme] = useState<Settings["theme"]>("system");
-  const [fileAccess, setFileAccess] = useState<boolean>();
-  const [recent, setRecent] = useState<string[]>([]);
   const [message, report] = useState("");
+  const [shortcut, setShortcut] = useState("");
   const [pending, setPending] = useState(false);
+  const running = useRef(false);
   useEffect(() => {
     void getSettings().then(
       (settings) => setTheme(settings.theme),
       (error) => report(describe(error)),
     );
-    void chrome.extension
-      .isAllowedFileSchemeAccess()
-      .then(setFileAccess, (error) => report(describe(error)));
-    void db.captures
-      .orderBy("created")
-      .reverse()
-      .limit(3)
-      .toArray()
-      .then(
-        (entries) => {
-          setRecent(entries.map((entry) => entry.scene.title));
-        },
-        (error) => report(describe(error)),
-      );
+    void chrome.commands.getAll().then(
+      (commands) =>
+        setShortcut(
+          commands.find(({ name }) => name === "open-toolbar")?.shortcut ?? "",
+        ),
+      () => {},
+    );
   }, []);
   const run = async (action: Action) => {
+    if (running.current) return;
+    running.current = true;
     setPending(true);
     report("");
     try {
@@ -42,6 +52,7 @@ function Popup() {
     } catch (error) {
       report(describe(error));
     } finally {
+      running.current = false;
       setPending(false);
     }
   };
@@ -49,68 +60,43 @@ function Popup() {
     <div className="ss-app ss-popup" data-theme={theme}>
       <header className="ss-intro">
         <img src="/icons/logo.svg" alt="" />
-        <div>
-          <h1>SnowyShot</h1>
-          <p>The offline-first web toolkit for Figma.</p>
-        </div>
+        <h1>SnowyShot</h1>
+        <button
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => {
+            void chrome.runtime
+              .openOptionsPage()
+              .catch((error) => report(describe(error)));
+          }}
+        >
+          <Settings2 size={17} />
+        </button>
       </header>
-      <main>
+      <main aria-busy={pending}>
         <button
           className="ss-primary"
           disabled={pending}
-          onClick={() => void run("open")}
+          onClick={() => void run("toggle")}
         >
-          Open toolbar
+          <PanelRight size={16} /> Toggle toolbar
+          {shortcut && <kbd>{shortcut}</kbd>}
         </button>
-        <button disabled={pending} onClick={() => void run("capture")}>
-          <Layers3 size={16} /> Capture full page
-        </button>
-        <button disabled={pending} onClick={() => void run("select")}>
-          <ScanLine size={16} /> Capture selected elements
-        </button>
-        <button disabled={pending} onClick={() => void run("screenshot")}>
-          <Camera size={16} /> Screenshot viewport
-        </button>
+        {actions.map(({ action, label, icon: Icon }) => (
+          <button
+            key={action}
+            disabled={pending}
+            onClick={() => void run(action)}
+          >
+            <Icon size={16} /> {label}
+          </button>
+        ))}
         {message && (
           <p role="alert" className="ss-notice">
             {message}
           </p>
         )}
-        <div className="ss-facts">
-          <span>Processing</span>
-          <strong>Local and offline</strong>
-          <span>File URL access</span>
-          <span>
-            {fileAccess == null
-              ? "Checking…"
-              : fileAccess
-                ? "Enabled"
-                : "Disabled"}
-          </span>
-        </div>
-        {fileAccess === false && (
-          <p>
-            In Chrome or Brave, open Extensions → SnowyShot → Details → Allow
-            access to file URLs.
-          </p>
-        )}
-        {!!recent.length && (
-          <div>
-            <strong>Recent captures</strong>
-            <ul>
-              {recent.map((name, i) => (
-                <li key={i}>{name}</li>
-              ))}
-            </ul>
-          </div>
-        )}
       </main>
-      <footer>
-        <span>v{chrome.runtime.getManifest().version}</span>
-        <button onClick={() => void chrome.runtime.openOptionsPage()}>
-          <Settings2 size={15} /> Settings
-        </button>
-      </footer>
     </div>
   );
 }

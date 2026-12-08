@@ -49,15 +49,12 @@ export function mountToolbar() {
     ),
   );
   chrome.runtime.onMessage.addListener(dispatch);
-  window.addEventListener(
-    "pagehide",
-    (event) => {
-      if (event.persisted) return;
-      chrome.runtime.onMessage.removeListener(dispatch);
-      root.unmount();
-      host.remove();
-      scope.snowyShotMounted = false;
-    },
-    { once: true },
-  );
+  window.addEventListener("pagehide", (event) => {
+    handler?.("cancel");
+    if (event.persisted) return;
+    chrome.runtime.onMessage.removeListener(dispatch);
+    root.unmount();
+    host.remove();
+    scope.snowyShotMounted = false;
+  });
 }

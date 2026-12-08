@@ -25,9 +25,11 @@ test("measure conversion of small, medium, large and complex local pages", async
         for (let i = 0; i < n; i++) section.append(section.cloneNode(false));
       }, fixture.n);
     await extension.open(page);
-    await page.getByRole("button", { name: "Full page", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Capture full page to Figma", exact: true })
+      .click();
     await expect(
-      page.getByRole("button", { name: "Copy to Figma" }),
+      page.getByRole("status").filter({ hasText: "Copied to Figma" }),
     ).toBeVisible({ timeout: 45_000 });
     const capture = await importCapture(await archiveFrom(page));
     console.log(

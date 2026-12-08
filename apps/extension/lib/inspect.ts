@@ -89,15 +89,34 @@ export function contrast(foreground: string, background: string) {
 }
 
 export function elementColors(element: Element) {
-  let background = "white";
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    const paint = rgb(getComputedStyle(node).backgroundColor);
-    if (paint && (paint.alpha ?? 1) > 0) {
-      background = getComputedStyle(node).backgroundColor;
-      break;
+  const foreground = getComputedStyle(element).color;
+  let background = "";
+  for (let node: Element | null = element; node;) {
+    const css = getComputedStyle(node);
+    if (
+      css.opacity !== "1" ||
+      css.mixBlendMode !== "normal" ||
+      css.filter !== "none" ||
+      css.backdropFilter !== "none"
+    )
+      return { foreground, background: "" };
+    if (!background) {
+      if (css.backgroundImage !== "none") return { foreground, background: "" };
+      const paint = rgb(css.backgroundColor);
+      const alpha = paint ? (paint.alpha ?? 1) : 0;
+      if (alpha > 0 && alpha < 1) return { foreground, background: "" };
+      if (alpha >= 1) background = css.backgroundColor;
     }
+    const root = node.getRootNode();
+    node =
+      node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
   }
-  return { foreground: getComputedStyle(element).color, background };
+  return {
+    foreground,
+    background:
+      background ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "" : "white"),
+  };
 }
 
 export async function designTokens(doc: Document, signal: AbortSignal) {
