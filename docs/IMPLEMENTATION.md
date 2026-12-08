@@ -54,3 +54,9 @@ The production build is in **apps/extension/.output/chrome-mv3**. The distributi
 ## Figma plugin phase
 
 `apps/figma-plugin` adds a native Figma plugin over the same engine. The engine gained `toNativeScene` and `convert({ includeFields: true })`; the extension is unchanged. Details, results and unverified items are in [FIGMA_PLUGIN_IMPLEMENTATION.md](FIGMA_PLUGIN_IMPLEMENTATION.md). Verification ran against a mock Figma API; Figma Desktop verification remains open.
+
+## Viewport screenshot verification
+
+The first GitHub Actions visual run on Chrome for Testing 159.0.8154.6 reported 11,631 differing pixels. A local run on the same browser reproduced a strip from the top of the page repeated at the bottom of the exported viewport. Standard viewport capture now uses Chromium’s active-tab screenshot API first. Device emulation still uses the debugger first.
+
+The visual test invokes the browser action to grant `activeTab` and hides the password field only while taking the reference image. The extension masks the field during export and restores it afterward. The 0.1% pixel tolerance is unchanged. CI uploads the reference, export and difference images if the comparison fails.

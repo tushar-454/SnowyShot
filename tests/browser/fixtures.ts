@@ -26,11 +26,14 @@ type Installed = {
   ) => Promise<void>;
 };
 
-export const test = base.extend<{ extension: Installed }>({
-  extension: async ({}, use) => {
+export const test = base.extend<{
+  cdpInstall: boolean;
+  extension: Installed;
+}>({
+  cdpInstall: [process.env.SNOWY_CDP_INSTALL === "1", { option: true }],
+  extension: async ({ cdpInstall }, use) => {
     const profile = await mkdtemp(resolve(tmpdir(), "snowyshot-browser-"));
     const executablePath = process.env.SNOWY_BROWSER;
-    const cdpInstall = process.env.SNOWY_CDP_INSTALL === "1";
     const context = await chromium.launchPersistentContext(profile, {
       ...(executablePath ? { executablePath } : { channel: "chromium" }),
       headless: process.env.SNOWY_HEADED !== "1",

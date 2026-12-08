@@ -155,9 +155,12 @@ export async function captureScreen(
   if (!tab.active || !(await active()))
     throw new Error("Return to the capture tab before taking a screenshot.");
   if (mode === "viewport") {
-    let image: string;
-    try {
-      image = await withDebugger(tab.id, async (call) => {
+    const captureVisible = () =>
+      chrome.tabs.captureVisibleTab(tab.windowId, {
+        format: "png",
+      });
+    const captureWithDebugger = () =>
+      withDebugger(tab.id, async (call) => {
         // The debugger notice can shrink the browser's visible surface.
         // Restore the original viewport size and capture that single surface.
         const resized = !!rect && !emulated.has(tab.id);
@@ -185,11 +188,11 @@ export async function captureScreen(
             await call("Emulation.clearDeviceMetricsOverride").catch(() => {});
         }
       });
-    } catch {
-      image = await chrome.tabs.captureVisibleTab(tab.windowId, {
-        format: "png",
-      });
-    }
+    // Attaching the debugger can disrupt the composited viewport. Use the
+    // active-tab surface first unless a device override is already in effect.
+    const image = emulated.has(tab.id)
+      ? await captureWithDebugger().catch(captureVisible)
+      : await captureVisible().catch(captureWithDebugger);
     if (!(await active()))
       throw new Error("The active tab changed during capture.");
     return image;

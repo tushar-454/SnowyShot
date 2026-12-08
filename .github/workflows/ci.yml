@@ -30,6 +30,14 @@ jobs:
           SNOWY_CDP_INSTALL: "1"
       - run: pnpm test:offline
       - run: pnpm test:visual
+        id: visual
+      - name: Upload visual test artifacts
+        if: failure() && steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: snowyshot-visual-diagnostics
+          path: test-results/**/attachments/*.png
+          if-no-files-found: warn
       - run: pnpm zip
       - uses: actions/upload-artifact@v7
         with:
