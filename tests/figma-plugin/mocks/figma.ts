@@ -78,7 +78,9 @@ export class MockNode {
     >;
     (this.props.bound as Record<string, string>)[field] = variable.id;
   }
+  static hangVectors = false;
   async setVectorNetworkAsync(network: unknown) {
+    if (MockNode.hangVectors) return new Promise<never>(() => {});
     await MockNode.gates.vectors;
     this.props.vectorNetwork = network;
     // Figma sizes a vector node to the bounds of its network. The size the
@@ -196,6 +198,16 @@ export interface MockOptions {
   gate?: "fonts" | "vectors";
   /** Makes the final zoom step throw, to exercise rollback from the UI. */
   failAtEnd?: boolean;
+  /** Families whose `loadFontAsync` never settles (a hung Figma call). */
+  hangFonts?: string[];
+  /** Families whose `loadFontAsync` resolves only after this many ms. */
+  lateFonts?: Record<string, number>;
+  /** Makes `listAvailableFontsAsync` hang or reject. */
+  listFonts?: "hang" | "reject";
+  /** Throws while creating the nth node of a type (0-based). */
+  throwOnCreate?: { type: "FRAME" | "TEXT" | "RECTANGLE"; index: number };
+  /** Makes `setVectorNetworkAsync` never settle. */
+  hangVectors?: boolean;
 }
 
 export const defaultFonts = [
@@ -215,6 +227,7 @@ export const defaultFonts = [
 export function createMockFigma(options: MockOptions = {}) {
   MockNode.next = 1;
   MockNode.gates = {};
+  MockNode.hangVectors = options.hangVectors ?? false;
   MockNode.images = new Map();
   let release = () => {};
   if (options.gate) {
@@ -237,7 +250,14 @@ export function createMockFigma(options: MockOptions = {}) {
   let selection: MockNode[] = [];
   const storage = new Map<string, unknown>();
   const events: Record<string, Listener[]> = {};
+  const created: Record<string, number> = {};
   const node = (type: string) => () => {
+    const seen = (created[type] = (created[type] ?? -1) + 1);
+    if (
+      options.throwOnCreate?.type === type &&
+      options.throwOnCreate.index === seen
+    )
+      throw new Error(`Simulated ${type} creation failure`);
     const n = new MockNode(type);
     n.fills =
       type === "TEXT"
@@ -329,9 +349,17 @@ export function createMockFigma(options: MockOptions = {}) {
       setBoundVariableForPaint: (paint: object) => ({ ...paint, bound: true }),
     },
     async listAvailableFontsAsync() {
+      if (options.listFonts === "hang") return new Promise<never>(() => {});
+      if (options.listFonts === "reject")
+        throw new Error("Simulated font list failure");
       return (options.fonts ?? defaultFonts).map((fontName) => ({ fontName }));
     },
     async loadFontAsync(font: { family: string; style: string }) {
+      if (options.hangFonts?.includes(font.family))
+        return new Promise<never>(() => {});
+      const late = options.lateFonts?.[font.family];
+      if (late !== undefined)
+        await new Promise((resolve) => setTimeout(resolve, late));
       await MockNode.gates.fonts;
       if (options.failFonts?.includes(font.family))
         throw new Error("font failed");

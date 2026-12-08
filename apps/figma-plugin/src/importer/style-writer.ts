@@ -1,5 +1,6 @@
 import type { NativeBundle, NativeNode } from "@snowyshot/engine/native";
 import type { ImportOptions } from "../shared/messages";
+import { ImportCancelled } from "./cancel";
 import type { Tracker } from "./rollback";
 
 export interface DesignSystemContext {
@@ -10,6 +11,11 @@ export interface DesignSystemContext {
   tracker: Tracker;
   warn(message: string): void;
   hashes: ReadonlyMap<number, string>;
+  /**
+   * Called between slow Figma calls: throws `ImportCancelled` when the job was
+   * cancelled and yields to the host now and then so messages can flush.
+   */
+  tick(): Promise<void>;
 }
 
 export interface DesignSystemResult {
@@ -81,6 +87,7 @@ export async function applyDesignSystem(
     try {
       result.colors = await colorStyles(ctx, appliedStyle);
     } catch (error) {
+      if (error instanceof ImportCancelled) throw error;
       ctx.warn(
         `Color styles could not be created: ${(error as Error).message?.slice(0, 100)}`,
       );
@@ -90,6 +97,7 @@ export async function applyDesignSystem(
     try {
       result.text = await textStyles(ctx);
     } catch (error) {
+      if (error instanceof ImportCancelled) throw error;
       ctx.warn(
         `Text styles could not be created: ${(error as Error).message?.slice(0, 100)}`,
       );
@@ -99,6 +107,7 @@ export async function applyDesignSystem(
     try {
       result.variables = await variables(ctx, appliedStyle);
     } catch (error) {
+      if (error instanceof ImportCancelled) throw error;
       ctx.warn(
         `Variables are not available in this file: ${(error as Error).message?.slice(0, 100)}`,
       );
@@ -108,6 +117,7 @@ export async function applyDesignSystem(
     try {
       result.components = await components(ctx);
     } catch (error) {
+      if (error instanceof ImportCancelled) throw error;
       ctx.warn(
         `Components could not be created: ${(error as Error).message?.slice(0, 100)}`,
       );
@@ -163,6 +173,7 @@ async function colorStyles(ctx: DesignSystemContext, applied: Set<string>) {
       made++;
     }
     for (const node of holders.get(key) ?? []) {
+      await ctx.tick();
       await node.setFillStyleIdAsync(style.id);
       applied.add(node.id);
     }
@@ -224,7 +235,10 @@ async function textStyles(ctx: DesignSystemContext) {
       ctx.tracker.style(style);
       made++;
     }
-    for (const node of list) await node.setTextStyleIdAsync(style.id);
+    for (const node of list) {
+      await ctx.tick();
+      await node.setTextStyleIdAsync(style.id);
+    }
   }
   return made;
 }

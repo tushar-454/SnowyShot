@@ -13,7 +13,12 @@ export default defineConfig({
   projects: [
     {
       name: "e2e",
-      testMatch: ["import.spec.ts", "security.spec.ts", "inputs.spec.ts"],
+      testMatch: [
+        "import.spec.ts",
+        "security.spec.ts",
+        "inputs.spec.ts",
+        "reliability.spec.ts",
+      ],
     },
     { name: "offline", testMatch: "offline.spec.ts" },
     { name: "visual", testMatch: ["fidelity.spec.ts", "ui.spec.ts"] },

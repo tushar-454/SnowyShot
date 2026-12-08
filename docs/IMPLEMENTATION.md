@@ -55,6 +55,10 @@ The production build is in **apps/extension/.output/chrome-mv3**. The distributi
 
 `apps/figma-plugin` adds a native Figma plugin over the same engine. The engine gained `toNativeScene` and `convert({ includeFields: true })`; the extension is unchanged. Details, results and unverified items are in [FIGMA_PLUGIN_IMPLEMENTATION.md](FIGMA_PLUGIN_IMPLEMENTATION.md). Verification ran against a mock Figma API; Figma Desktop verification remains open.
 
+### Figma plugin reliability pass
+
+Import hang, progress and cancel defects were fixed in the plugin. The shared engine gained an aggregated warning for skipped invisible elements and coordinate clamping in `toNativeScene`. Extension regression after the engine change: `pnpm check` (191 tests), `pnpm build:extension`, `pnpm test:e2e` 4/4 and `pnpm test:offline` 1/1, run with `SNOWY_BROWSER=/usr/bin/google-chrome SNOWY_CDP_INSTALL=1` (branded Chrome 158 ignores `--load-extension`). Figma Desktop verification is pending. See [FIGMA_PLUGIN_RELIABILITY.md](FIGMA_PLUGIN_RELIABILITY.md).
+
 ## Viewport screenshot verification
 
 The first GitHub Actions visual run on Chrome for Testing 159.0.8154.6 reported 11,631 differing pixels. A local run on the same browser reproduced a strip from the top of the page repeated at the bottom of the exported viewport. Standard viewport capture now uses Chromium’s active-tab screenshot API first. Device emulation still uses the debugger first.

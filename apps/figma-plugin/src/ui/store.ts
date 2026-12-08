@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import type { ImportSummary } from "../shared/messages";
 import { defaultPreferences, type Preferences } from "../shared/preferences";
+import type { Diagnostics } from "./diagnostics";
+import type { Step } from "./progress";
 
 export type Phase =
   | "idle"
@@ -42,6 +44,8 @@ interface FailureInfo {
   hint?: string;
   detail?: string;
   rolledBack?: boolean;
+  /** The step the import was in when it failed. */
+  step?: Step;
 }
 
 interface Completed {
@@ -50,6 +54,8 @@ interface Completed {
   durationMs: number;
   pipelineWarnings: string[];
   viewports: number;
+  /** Why the result is probably missing content, when it is. */
+  incomplete: string[];
 }
 
 interface FontFamilyInfo {
@@ -59,14 +65,24 @@ interface FontFamilyInfo {
 
 interface State {
   ready: boolean;
+  /** UI and main thread come from different builds. */
+  stale: boolean;
   theme: "light" | "dark";
   prefs: Preferences;
   tab: Tab;
   code: string;
   phase: Phase;
   source: string;
-  stage: string;
+  /** The current step of the active import, or undefined when idle. */
+  step: Step | undefined;
+  /** Measured counts for the current step. */
   progress: { done: number; total: number } | undefined;
+  /** Highest overall percent shown for this import; it never goes down. */
+  overall: number | undefined;
+  /** performance.now() when the active import began and when main last spoke. */
+  startedAt: number;
+  lastMainAt: number;
+  diagnostics: Diagnostics | undefined;
   pending: Pending | undefined;
   completed: Completed | undefined;
   failure: FailureInfo | undefined;
@@ -80,14 +96,19 @@ interface State {
 
 export const useStore = create<State>((set) => ({
   ready: false,
+  stale: false,
   theme: "light",
   prefs: defaultPreferences,
   tab: "upload",
   code: "",
   phase: "idle",
   source: "",
-  stage: "",
+  step: undefined,
   progress: undefined,
+  overall: undefined,
+  startedAt: 0,
+  lastMainAt: 0,
+  diagnostics: undefined,
   pending: undefined,
   completed: undefined,
   failure: undefined,

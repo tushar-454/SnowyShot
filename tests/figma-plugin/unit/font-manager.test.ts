@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FontManager } from "../../../apps/figma-plugin/src/importer/font-manager";
 import { defaultFonts } from "../mocks/figma";
 
@@ -91,5 +91,214 @@ describe("FontManager", () => {
     expect(families).toEqual(
       expect.arrayContaining(["Inter", "Noto Sans", "Noto Sans Bengali"]),
     );
+  });
+});
+
+describe("FontManager deadlines and fallback", () => {
+  const never = () => new Promise<never>(() => {});
+  const policy = { listMs: 1000, loadMs: 1000, concurrency: 2, retries: 1 };
+  const fakeApi = (
+    overrides: Partial<{
+      list: () => Promise<{ fontName: { family: string; style: string } }[]>;
+      load: (f: { family: string; style: string }) => Promise<void>;
+    }> = {},
+  ) => ({
+    listAvailableFontsAsync:
+      overrides.list ??
+      (async () => defaultFonts.map((fontName) => ({ fontName }))),
+    loadFontAsync: overrides.load ?? (async () => undefined),
+  });
+  const withTimers = async (run: () => Promise<void>) => {
+    vi.useFakeTimers();
+    try {
+      await run();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("stops waiting for a font list that never arrives and keeps matching", () =>
+    withTimers(async () => {
+      const m = new FontManager(fakeApi({ list: never }), {}, true, policy);
+      const init = m.init();
+      await vi.advanceTimersByTimeAsync(1001);
+      await init;
+      expect(m.listFailure).toBe("timeout");
+      // No list: well-known fallbacks are offered and verified by loading.
+      expect(
+        m.fallbackCandidates(req("Anything")).map((f) => f.family),
+      ).toContain("Inter");
+    }));
+
+  it("records a rejected font list without throwing", async () => {
+    const m = new FontManager(
+      fakeApi({
+        list: async () => {
+          throw new Error("nope");
+        },
+      }),
+      {},
+      true,
+      policy,
+    );
+    await m.init();
+    expect(m.listFailure).toBe("rejected");
+  });
+
+  it("resolves false when a font never settles, after one bounded retry", () =>
+    withTimers(async () => {
+      const calls: string[] = [];
+      const m = new FontManager(
+        fakeApi({
+          load: (f) => {
+            calls.push(f.family);
+            return never();
+          },
+        }),
+        {},
+        true,
+        policy,
+      );
+      await m.init();
+      const pending = m.load({ family: "Inter", style: "Bold" });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await pending).toBe(false);
+      expect(calls).toHaveLength(2);
+      expect(m.failures.get("Inter|Bold")).toBe("timeout");
+    }));
+
+  it("never retries a rejected font", async () => {
+    let calls = 0;
+    const m = new FontManager(
+      fakeApi({
+        load: async () => {
+          calls++;
+          throw new Error("unknown font");
+        },
+      }),
+      {},
+      true,
+      policy,
+    );
+    await m.init();
+    expect(await m.load({ family: "Nope", style: "Regular" })).toBe(false);
+    expect(calls).toBe(1);
+    expect(m.failures.get("Nope|Regular")).toBe("rejected");
+  });
+
+  it("shares one in-flight request between concurrent callers", async () => {
+    let calls = 0;
+    const m = new FontManager(
+      fakeApi({
+        load: async () => {
+          calls++;
+        },
+      }),
+      {},
+      true,
+      policy,
+    );
+    await m.init();
+    const font = { family: "Inter", style: "Regular" };
+    const results = await Promise.all([
+      m.load(font),
+      m.load(font),
+      m.load(font),
+    ]);
+    expect(results).toEqual([true, true, true]);
+    expect(calls).toBe(1);
+  });
+
+  it("loads with bounded concurrency and reports each font as it settles", async () => {
+    let live = 0;
+    let peak = 0;
+    const m = new FontManager(
+      fakeApi({
+        load: async () => {
+          peak = Math.max(peak, ++live);
+          await new Promise((r) => setTimeout(r, 5));
+          live--;
+        },
+      }),
+      {},
+      true,
+      { ...policy, concurrency: 2 },
+    );
+    await m.init();
+    const fonts = defaultFonts.slice(0, 6);
+    const seen: number[] = [];
+    const result = await m.loadAll(fonts, (done) => seen.push(done));
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(result.size).toBe(6);
+  });
+
+  it("stops scheduling new loads once stopped", async () => {
+    let calls = 0;
+    let stop = false;
+    const m = new FontManager(
+      fakeApi({
+        load: async () => {
+          calls++;
+          stop = true;
+        },
+      }),
+      {},
+      true,
+      { ...policy, concurrency: 1 },
+    );
+    await m.init();
+    await m.loadAll(
+      defaultFonts.slice(0, 5),
+      () => undefined,
+      () => stop,
+    );
+    expect(calls).toBe(1);
+  });
+
+  it("fails fast after repeated timeouts instead of waiting out every font", () =>
+    withTimers(async () => {
+      const m = new FontManager(fakeApi({ load: never }), {}, true, {
+        ...policy,
+        loadMs: 10_000,
+      });
+      await m.init();
+      const all = m.loadAll(defaultFonts.slice(0, 8), () => undefined);
+      await vi.advanceTimersByTimeAsync(120_000);
+      const out = await all;
+      expect([...out.values()].every((ok) => !ok)).toBe(true);
+      // Without the breaker 8 fonts x 2 attempts x 10 s would run past 40 s
+      // on two lanes; the breaker caps later waits.
+      expect(vi.getTimerCount()).toBe(0);
+    }));
+
+  it("offers only installed fallbacks, never an assumed one", async () => {
+    const m = await make({}, true, [{ family: "Roboto", style: "Regular" }]);
+    const candidates = m.fallbackCandidates(req("Brand"));
+    expect(candidates.map((c) => c.family)).toEqual(["Roboto"]);
+    const resolved = m.resolve(req("Brand"));
+    expect(resolved.font.family).toBe("Roboto");
+  });
+
+  it("loadFirst returns the first candidate that actually loads", async () => {
+    const m = new FontManager(
+      fakeApi({
+        load: async (f) => {
+          if (f.family === "Inter") throw new Error("no");
+        },
+      }),
+      {},
+      true,
+      policy,
+    );
+    await m.init();
+    const picked = await m.loadFirst(
+      [
+        { family: "Inter", style: "Regular" },
+        { family: "Noto Sans", style: "Regular" },
+      ],
+      () => false,
+    );
+    expect(picked).toEqual({ family: "Noto Sans", style: "Regular" });
   });
 });

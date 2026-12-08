@@ -3,6 +3,11 @@ import { resolve } from "node:path";
 
 // The plugin main thread runs in Figma's sandbox: no DOM, no Node. One IIFE file.
 export default defineConfig({
+  define: {
+    __SNOWYSHOT_BUILD__: JSON.stringify(
+      process.env.SNOWYSHOT_BUILD_ID ?? "dev",
+    ),
+  },
   logLevel: "warn",
   build: {
     outDir: "dist-main",

@@ -15,7 +15,13 @@ import {
   describeError,
   viewportsFor,
 } from "../../../apps/figma-plugin/src/ui/controller";
-import { activeStep } from "../../../apps/figma-plugin/src/ui/screens/Processing";
+import {
+  overallPercent,
+  stepDetail,
+  stepRank,
+  type Step,
+} from "../../../apps/figma-plugin/src/ui/progress";
+import { sampleBundle } from "../helpers";
 import { useStore } from "../../../apps/figma-plugin/src/ui/store";
 import type { Transport } from "../../../apps/figma-plugin/src/ui/transport";
 
@@ -50,7 +56,7 @@ afterEach(cleanup);
 describe("controller input handling", () => {
   it("announces readiness and adopts stored preferences", () => {
     const h = harness();
-    expect(h.sent[0]).toEqual({ type: "ui.ready" });
+    expect(h.sent[0]).toEqual({ type: "ui.ready", build: "dev" });
     h.deliver({
       type: "main.ready",
       prefs: { ...defaultPreferences, autoLayout: false },
@@ -58,6 +64,29 @@ describe("controller input handling", () => {
     } as never);
     expect(useStore.getState().prefs.autoLayout).toBe(false);
     expect(useStore.getState().theme).toBe("dark");
+  });
+
+  it("refuses to import when the main thread is a different build", async () => {
+    const h = harness();
+    h.deliver({
+      type: "main.ready",
+      prefs: defaultPreferences,
+      build: "0.0.0-older",
+    } as never);
+    expect(useStore.getState().stale).toBe(true);
+    await h.controller.handleCode("<p>hello</p>");
+    expect(useStore.getState().inputError?.message).toMatch(/out of date/i);
+    expect(h.sent.filter((m) => m.type === "import.begin")).toEqual([]);
+  });
+
+  it("accepts a main thread from the same build", () => {
+    const h = harness();
+    h.deliver({
+      type: "main.ready",
+      prefs: defaultPreferences,
+      build: "dev",
+    } as never);
+    expect(useStore.getState().stale).toBe(false);
   });
 
   it.each([
@@ -180,14 +209,199 @@ describe("helpers", () => {
       "Cancelled.",
     );
   });
-  it("activeStep maps phases to the visible step list", () => {
-    expect(activeStep("validating", "")).toBe(0);
-    expect(activeStep("rendering", "")).toBe(1);
-    expect(activeStep("converting", "Analyzing")).toBe(2);
-    expect(activeStep("transferring", "")).toBe(4);
-    expect(activeStep("inserting", "fonts")).toBe(5);
-    expect(activeStep("inserting", "layers")).toBe(6);
-    expect(activeStep("inserting", "finishing")).toBe(7);
+});
+
+describe("progress model", () => {
+  const steps = Object.keys(stepRank) as Step[];
+  it("never reports 100% for any step, however complete its counts are", () => {
+    for (const step of steps) {
+      const value = overallPercent(step, { done: 10, total: 10 });
+      if (value !== undefined) expect(value).toBeLessThanOrEqual(99);
+    }
+  });
+  it("only increases as steps advance", () => {
+    const order = steps
+      .filter((s) => s !== "cancelling")
+      .sort((a, b) => stepRank[a] - stepRank[b]);
+    let last = -1;
+    for (const step of order) {
+      const start = overallPercent(step, { done: 0, total: 10 }) ?? last;
+      const end = overallPercent(step, { done: 10, total: 10 }) ?? last;
+      expect(start).toBeGreaterThanOrEqual(last);
+      expect(end).toBeGreaterThanOrEqual(start);
+      last = end;
+    }
+  });
+  it("is indeterminate where nothing is measured yet", () => {
+    expect(overallPercent("fonts")).toBeUndefined();
+    expect(overallPercent("layers", { done: 0, total: 0 })).toBeUndefined();
+    expect(overallPercent("cancelling", { done: 1, total: 2 })).toBeUndefined();
+  });
+  it("describes real counts", () => {
+    expect(stepDetail("fonts", { done: 6, total: 8 })).toBe(
+      "6 of 8 fonts ready",
+    );
+    expect(stepDetail("layers", { done: 124, total: 380 })).toBe(
+      "124 of 380 layers",
+    );
+    expect(stepDetail("fonts", { done: 0, total: 0 })).toBeUndefined();
+  });
+});
+
+describe("import lifecycle in the UI", () => {
+  const job = "job-aaaa1111";
+  const active = (h: ReturnType<typeof harness>) => {
+    (h.controller as unknown as { job: string }).job = job;
+    useStore.setState({ phase: "inserting", source: "page.html" });
+  };
+
+  it("does not carry the transfer's full bar into the Figma steps", async () => {
+    const h = harness();
+    const transfer = (
+      h.controller as unknown as {
+        transfer(b: unknown, s: string, p: unknown): Promise<void>;
+      }
+    ).transfer.bind(h.controller);
+    await transfer(sampleBundle(), "page.html", defaultPreferences);
+    const state = useStore.getState();
+    expect(state.phase).toBe("inserting");
+    expect(state.step).toBe("starting");
+    expect(state.progress).toBeUndefined();
+    expect(state.overall ?? 0).toBeLessThan(99);
+    expect(h.sent.at(-1)?.type).toBe("import.commit");
+  });
+
+  it("ignores stale and out-of-order progress", () => {
+    const h = harness();
+    active(h);
+    const progress = (stage: string, done: number, total: number) =>
+      h.deliver({ type: "import.progress", job, stage, done, total } as never);
+    progress("layers", 50, 100);
+    progress("fonts", 3, 3); // earlier step arriving late
+    expect(useStore.getState().step).toBe("layers");
+    progress("layers", 20, 100); // older count of the same step
+    expect(useStore.getState().progress).toEqual({ done: 50, total: 100 });
+    progress("layers", 60, 100);
+    expect(useStore.getState().progress).toEqual({ done: 60, total: 100 });
+  });
+
+  it("keeps overall progress from ever moving backwards", () => {
+    const h = harness();
+    active(h);
+    const overall = () => useStore.getState().overall ?? 0;
+    h.deliver({
+      type: "import.progress",
+      job,
+      stage: "layers",
+      done: 90,
+      total: 100,
+    } as never);
+    const high = overall();
+    h.deliver({
+      type: "import.progress",
+      job,
+      stage: "styles",
+      done: 0,
+      total: 1,
+    } as never);
+    expect(overall()).toBeGreaterThanOrEqual(high);
+    expect(overall()).toBeLessThan(100);
+  });
+
+  it("reaches 100% only when the job completes, with a diagnostics record", () => {
+    const h = harness();
+    active(h);
+    h.deliver({
+      type: "import.progress",
+      job,
+      stage: "finishing",
+      done: 0,
+      total: 1,
+    } as never);
+    expect(useStore.getState().overall).toBeLessThan(100);
+    h.deliver({
+      type: "import.done",
+      job,
+      summary: {
+        frames: 1,
+        layers: 3,
+        texts: 1,
+        images: 0,
+        vectors: 0,
+        rootIds: ["1:1"],
+        page: "Page 1",
+        focused: true,
+        warnings: [],
+        substitutions: [],
+        styles: { colors: 0, text: 0, variables: 0, components: 0 },
+      },
+    } as never);
+    const state = useStore.getState();
+    expect(state.phase).toBe("completed");
+    expect(state.overall).toBe(100);
+    expect(state.diagnostics?.result).toBe("completed");
+    // A second terminal message for the same job changes nothing.
+    h.deliver({
+      type: "import.failed",
+      job,
+      message: "late",
+      rolledBack: false,
+    });
+    expect(useStore.getState().phase).toBe("completed");
+  });
+
+  it("records the failing step and never shows a successful 100%", () => {
+    const h = harness();
+    active(h);
+    h.deliver({
+      type: "import.progress",
+      job,
+      stage: "fonts",
+      done: 2,
+      total: 8,
+    } as never);
+    h.deliver({
+      type: "import.failed",
+      job,
+      message: "Figma stopped responding while loading fonts.",
+      rolledBack: true,
+    });
+    const state = useStore.getState();
+    expect(state.phase).toBe("failed");
+    expect(state.failure?.step).toBe("fonts");
+    expect(state.overall).toBeUndefined();
+    expect(state.diagnostics?.failedStep).toBe("fonts");
+  });
+
+  describe("cancel", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("stops waiting when the main thread never answers, and ignores its late events", () => {
+      const h = harness();
+      active(h);
+      h.controller.cancel();
+      expect(h.sent.at(-1)).toEqual({ type: "import.cancel", job });
+      expect(useStore.getState().step).toBe("cancelling");
+      vi.advanceTimersByTime(4_100);
+      expect(useStore.getState().phase).toBe("cancelled");
+      h.deliver({
+        type: "import.done",
+        job,
+        summary: {} as never,
+      } as never);
+      expect(useStore.getState().phase).toBe("cancelled");
+    });
+
+    it("does not wait out the grace period when main answers", () => {
+      const h = harness();
+      active(h);
+      h.controller.cancel();
+      h.deliver({ type: "import.cancelled", job, rolledBack: true });
+      expect(useStore.getState().phase).toBe("cancelled");
+      vi.advanceTimersByTime(10_000);
+      expect(useStore.getState().phase).toBe("cancelled");
+    });
   });
 });
 
@@ -240,14 +454,21 @@ describe("screens", () => {
     const cancel = vi.spyOn(h.controller, "cancel");
     useStore.setState({
       phase: "inserting",
-      stage: "layers",
+      step: "fonts",
       source: "page.html",
-      progress: { done: 30, total: 60 },
+      progress: { done: 6, total: 8 },
+      overall: 70,
+      startedAt: performance.now(),
+      lastMainAt: performance.now(),
     });
     // Re-render happens via the store subscription.
     return Promise.resolve().then(() => {
       const bar = screen.getByRole("progressbar");
-      expect(bar.getAttribute("aria-valuenow")).toBe("50");
+      expect(bar.getAttribute("aria-valuenow")).toBe("70");
+      expect(screen.getAllByText("Loading Figma fonts").length).toBeGreaterThan(
+        0,
+      );
+      expect(screen.getByText(/6 of 8 fonts ready/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(cancel).toHaveBeenCalled();
     });

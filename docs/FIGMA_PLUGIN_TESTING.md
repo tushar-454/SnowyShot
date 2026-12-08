@@ -48,6 +48,10 @@ This measures **scene geometry**: whether the layers handed to Figma, drawn fait
 
 `browser/ui.spec.ts` captures home, drag-over, code tab, input error, processing, cancelled, done (with and without warnings, long file name), failed, advanced and font mapping, and the ZIP page chooser at 340×460, 420×560 and 440×600 in light and dark, into `test-results/figma-ui/`. Each capture also asserts no horizontal overflow and no element outside the window. Screenshots are reviewed by eye; there is no golden-image comparison. Two layout defects found this way were fixed (report panel overlapping the action buttons at small sizes; truncated ZIP-picker description).
 
+## Reliability tests
+
+`integration/import-reliability.test.ts` and `browser/reliability.spec.ts` use mock options (`hangFonts`, `lateFonts`, `listFonts`, `throwOnCreate`, `hangVectors`) to model Figma promises that never settle, resolve late or reject. They show the plugin recovers from that behavior. They do not show real Figma behaves that way. See [FIGMA_PLUGIN_RELIABILITY.md](FIGMA_PLUGIN_RELIABILITY.md).
+
 ## What is not verified
 
 - **Real Figma.** No test ran in Figma Desktop. Layer creation, font loading, `setVectorNetworkAsync` geometry, gradient transform handedness, text sizing with substituted fonts, auto-layout results and the actual UI sandbox behavior are asserted only against the mock or from the typings and docs.
@@ -55,6 +59,7 @@ This measures **scene geometry**: whether the layers handed to Figma, drawn fait
 - Dark-mode appearance inside Figma's real theme variables (the harness sets the `figma-dark` class).
 - Fidelity of auto layout (the metric turns it off).
 - Pages whose layout depends on JavaScript.
+- The original PeptoMemo "iOS Prototype v9" import and any hang timing in real Figma.
 
 ## Manual test in Figma Desktop
 
@@ -67,4 +72,5 @@ This measures **scene geometry**: whether the layers handed to Figma, drawn fait
 7. Import `malicious.html`; expect an import with warnings, no console network errors and nothing executed.
 8. Start an import and press **Cancel**; expect nothing left on the page. Switch pages mid-import; expect output on the original page.
 9. Toggle Auto layout, add a font mapping, import again and compare.
-10. Note differences from the browser rendering and add them to `docs/FIGMA_PLUGIN_IMPLEMENTATION.md`.
+10. Hung-import check: import the page that stalled, press **Copy diagnostics** from the result, and note the step and timings.
+11. Note differences from the browser rendering and add them to `docs/FIGMA_PLUGIN_IMPLEMENTATION.md`.

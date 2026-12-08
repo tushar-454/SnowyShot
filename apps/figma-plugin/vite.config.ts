@@ -83,6 +83,11 @@ function inlineAssets(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __SNOWYSHOT_BUILD__: JSON.stringify(
+      process.env.SNOWYSHOT_BUILD_ID ?? "dev",
+    ),
+  },
   root: import.meta.dirname,
   plugins: [tailwindcss(), bundledFonts(), frameScript(), inlineAssets()],
   logLevel: "warn",

@@ -357,8 +357,12 @@ export interface KiwiDocument {
   blobs: readonly { bytes: ArrayLike<number> }[];
 }
 
+/** Largest magnitude the scene schema accepts; larger finite values are clamped, not rejected. */
+const limit = 1_000_000;
 const num = (value: number | undefined, fallback = 0) =>
-  typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.min(limit, Math.max(-limit, value))
+    : fallback;
 const clamp01 = (value: number | undefined, fallback = 1) =>
   Math.min(1, Math.max(0, num(value, fallback)));
 const color = (c: Rgba | undefined): Rgba => ({

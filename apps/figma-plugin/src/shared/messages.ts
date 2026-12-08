@@ -25,7 +25,11 @@ export const maxChunkNodes = 1500;
 const maxMessageAsset = 8 * 1024 * 1024;
 
 export const uiMessageSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("ui.ready") }),
+  z.strictObject({
+    type: z.literal("ui.ready"),
+    /** Build id of the UI bundle; main compares it with its own. */
+    build: z.string().max(80).optional(),
+  }),
   z.strictObject({ type: z.literal("prefs.save"), prefs: preferencesSchema }),
   z.strictObject({ type: z.literal("fonts.list") }),
   z.strictObject({
@@ -102,13 +106,71 @@ const summarySchema = z.strictObject({
     variables: z.number().int().nonnegative(),
     components: z.number().int().nonnegative(),
   }),
+  /** Counts for the local diagnostics report. No page content. */
+  stats: z
+    .strictObject({
+      fonts: z.strictObject({
+        requested: z.number().int().nonnegative(),
+        loaded: z.number().int().nonnegative(),
+        failed: z.number().int().nonnegative(),
+        fallbacks: z.number().int().nonnegative(),
+      }),
+      standIns: z.number().int().nonnegative(),
+      layerFailures: z.number().int().nonnegative(),
+      propertyFailures: z.number().int().nonnegative(),
+      failedWrites: z
+        .array(
+          z.strictObject({
+            name: z.string().max(60),
+            count: z.number().int().nonnegative(),
+          }),
+        )
+        .max(12),
+      stageMs: z.strictObject({
+        fonts: z.number().nonnegative(),
+        images: z.number().nonnegative(),
+        layers: z.number().nonnegative(),
+        styles: z.number().nonnegative(),
+      }),
+    })
+    .optional(),
 });
 export type ImportSummary = z.infer<typeof summarySchema>;
+
+const cut = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+/**
+ * Trims a summary to the bounds of `summarySchema`. Names that come from the
+ * page, such as font families, can be longer than a bound, and a summary that
+ * fails validation would otherwise be dropped instead of delivered.
+ */
+export function clampSummary(summary: ImportSummary): ImportSummary {
+  return {
+    ...summary,
+    page: cut(summary.page, 200),
+    rootIds: summary.rootIds.map((id) => cut(id, 40)),
+    warnings: summary.warnings.slice(0, 200).map((w) => cut(w, 400)),
+    substitutions: summary.substitutions.slice(0, 200).map((s) => ({
+      ...s,
+      from: cut(s.from, 200),
+      to: cut(s.to, 200),
+    })),
+    stats: summary.stats && {
+      ...summary.stats,
+      failedWrites: summary.stats.failedWrites
+        .slice(0, 12)
+        .map((w) => ({ ...w, name: cut(w.name, 60) })),
+    },
+  };
+}
 
 export const mainMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("main.ready"),
     prefs: preferencesSchema,
+    /** Build id of the main bundle. */
+    build: z.string().max(80).optional(),
     theme: z.enum(["light", "dark"]).optional(),
   }),
   z.strictObject({

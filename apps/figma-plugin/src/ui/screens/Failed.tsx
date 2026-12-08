@@ -1,7 +1,9 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { useController } from "../context";
+import { CopyDiagnostics } from "../components/CopyDiagnostics";
 import { Button, Notice } from "../primitives";
+import { stepTitle } from "../progress";
 import { useStore } from "../store";
 
 export function Failed() {
@@ -32,6 +34,9 @@ export function Failed() {
       <Notice tone="danger" icon={<CircleAlert size={14} aria-hidden="true" />}>
         <p className="text-[12px] font-medium">{failure.message}</p>
         {failure.hint && <p className="mt-0.5">{failure.hint}</p>}
+        {failure.step && (
+          <p className="mt-0.5">Stopped during: {stepTitle[failure.step]}.</p>
+        )}
         {failure.rolledBack && (
           <p className="mt-0.5">Partial output was removed from your file.</p>
         )}
@@ -53,6 +58,7 @@ export function Failed() {
           )}
         </div>
       )}
+      <CopyDiagnostics className="self-start" />
       <div className="mt-auto flex gap-2">
         <Button variant="secondary" onClick={() => controller.reset()}>
           Back

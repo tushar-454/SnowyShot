@@ -74,13 +74,18 @@ Raw output: `test-results/figma-benchmark/results.json`. Figma's own layer creat
 - Dark page backgrounds produced a white root frame. Fixed in the frame entry.
 - Conversion report overlapped the action buttons at 340 px wide, and the ZIP picker description was truncated. Fixed after reviewing screenshots.
 
+## Reliability pass (stalled font import)
+
+Hung font loads, stale 100% progress, unrecoverable cancel, hidden failed subtrees, droppable terminal messages and silent script-built blank areas were fixed and tested against the mock. The original PeptoMemo page was not available and is **not reproduced**. Real-Figma verification is **pending**. Full record: [FIGMA_PLUGIN_RELIABILITY.md](FIGMA_PLUGIN_RELIABILITY.md).
+
 ## Known limitations
 
 - **Figit drops SVG shapes filled with `url(#gradient)`** and keeps `preserveAspectRatio="none"` SVGs at their viewBox size. This is why `offline.html` scores lowest. It is an engine limitation shared with the extension.
 - Many boxes are flattened to rectangles by the converter, so frame counts are lower than the DOM suggests.
 - Page JavaScript is not run; script-built layouts import as their static markup.
 - Web fonts are not fetched. Text uses the page's font if Figma has it, a mapped or fallback font otherwise; line breaks can differ.
-- Individual layers that fail in the Plugin API become a hidden "(not imported)" frame with a warning.
+- Individual layers that fail in the Plugin API become a visible empty "(not imported)" frame with a warning.
+- Pages that build their layout with JavaScript are flagged "Added, but it may be incomplete"; scripts still do not run.
 
 ## Unverified (needs Figma Desktop)
 

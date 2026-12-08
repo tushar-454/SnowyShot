@@ -164,4 +164,10 @@ export function makeZip(entries: Record<string, string | Uint8Array>) {
 
 export const readFixture = (name: string) => readFile(fixture(name), "utf8");
 export const done = (ui: FrameLocator) =>
-  ui.getByRole("heading", { name: "Added to the canvas" });
+  ui.getByRole("heading", {
+    name: /Added to the canvas|Added, but it may be incomplete/,
+  });
+
+/** The visible activity line of the processing screen (not its screen-reader twin). */
+export const activity = (ui: FrameLocator, label: string) =>
+  ui.locator("p").filter({ hasText: new RegExp(`^${label}$`) });

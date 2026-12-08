@@ -1,6 +1,7 @@
 import { CheckCircle2, ChevronDown, TriangleAlert } from "lucide-react";
 import { useController } from "../context";
-import { Button } from "../primitives";
+import { CopyDiagnostics } from "../components/CopyDiagnostics";
+import { Button, Notice } from "../primitives";
 import { useStore } from "../store";
 
 function Stat({ label, value }: { label: string; value: string | number }) {
@@ -26,6 +27,7 @@ export function Done() {
   ];
   const missing = summary.substitutions.filter((s) => s.reason === "missing");
   const issues = warnings.length + missing.length;
+  const incomplete = completed.incomplete;
   const seconds =
     durationMs < 1000
       ? `${durationMs} ms`
@@ -33,13 +35,25 @@ export function Done() {
   return (
     <div className="sn-enter flex min-h-full flex-col gap-3">
       <div className="flex items-start gap-2.5">
-        <CheckCircle2
-          size={18}
-          className="mt-0.5 shrink-0 text-[var(--sn-success)]"
-          aria-hidden="true"
-        />
+        {incomplete.length ? (
+          <TriangleAlert
+            size={18}
+            className="mt-0.5 shrink-0 text-[var(--sn-warning)]"
+            aria-hidden="true"
+          />
+        ) : (
+          <CheckCircle2
+            size={18}
+            className="mt-0.5 shrink-0 text-[var(--sn-success)]"
+            aria-hidden="true"
+          />
+        )}
         <div className="min-w-0">
-          <h2 className="text-[13px] font-semibold">Added to the canvas</h2>
+          <h2 className="text-[13px] font-semibold">
+            {incomplete.length
+              ? "Added, but it may be incomplete"
+              : "Added to the canvas"}
+          </h2>
           <p
             className="truncate text-[11px] text-[var(--sn-text-2)]"
             title={completed.source}
@@ -49,6 +63,18 @@ export function Done() {
           </p>
         </div>
       </div>
+      {incomplete.length > 0 && (
+        <Notice
+          tone="warning"
+          icon={<TriangleAlert size={14} aria-hidden="true" />}
+        >
+          <ul className="space-y-1">
+            {incomplete.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       <dl className="grid grid-cols-3 gap-1.5">
         <Stat
           label={summary.rootIds.length === 1 ? "Frame" : "Frames"}
@@ -113,6 +139,7 @@ export function Done() {
           )}
         </div>
       )}
+      <CopyDiagnostics className="self-start" />
       <div className="mt-auto flex gap-2">
         <Button variant="secondary" onClick={() => controller.selectImported()}>
           Select design
