@@ -59,11 +59,18 @@ export async function exportCapture(capture: Capture) {
         ]
       : undefined,
   }));
-  const scene = new Uint8Array(
+  let scene = new Uint8Array(
     strToU8(JSON.stringify(archiveScene.parse({ ...capture.scene, graph }))),
   );
-  if (scene.length > sceneLimit)
-    throw new Error("The normalized layer graph exceeds the archive limit.");
+  if (scene.length > sceneLimit) {
+    // The graph is an optional convenience copy of the Kiwi data. Very large
+    // captures keep the authoritative capture.kiwi and drop only the graph.
+    scene = new Uint8Array(
+      strToU8(JSON.stringify(archiveScene.parse(capture.scene))),
+    );
+    if (scene.length > sceneLimit)
+      throw new Error("The scene description exceeds the archive limit.");
+  }
   const manifest = {
     format: "snowyshot",
     version: 1,

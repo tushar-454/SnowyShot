@@ -1,3 +1,4 @@
+import { toBase64 } from "./bytes";
 import type { FontLoader, ImageLoader } from "@figit/dom-to-figma";
 import { maxAssetBytes, type Scene } from "./scene";
 
@@ -149,22 +150,131 @@ export async function loadImage(
   }
 }
 
+/**
+ * Draws serialized SVG markup to a PNG at `width` x `height` device pixels.
+ * A `data:` URL is used on purpose: Chromium marks canvases tainted after
+ * drawing a `blob:` SVG that contains a foreignObject.
+ */
+export async function svgToPng(svg: string, width: number, height: number) {
+  const bytes = new TextEncoder().encode(svg);
+  const url = `data:image/svg+xml;base64,${toBase64(bytes)}`;
+  const image = new Image();
+  image.decoding = "async";
+  const loaded = new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () =>
+      reject(new Error("The generated SVG could not be decoded."));
+  });
+  image.src = url;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      loaded,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Rasterization timed out.")),
+          5000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  return checkedImage(await canvasBlob(image, width, height));
+}
+
+const svgNamespace = "http://www.w3.org/2000/svg";
+const presentation = [
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "stroke",
+  "stroke-width",
+  "stroke-opacity",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "opacity",
+  "color",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "letter-spacing",
+  "text-anchor",
+  "dominant-baseline",
+  "visibility",
+] as const;
+
+/**
+ * Serializes an inline SVG as a standalone image. Definitions it references
+ * from elsewhere in the document (`<use href="#sprite">`, gradients, masks,
+ * clip paths) are copied into the clone, and the computed presentation of every
+ * element is written inline so class based styling survives.
+ */
 export async function rasterizeSvg(
   element: SVGSVGElement,
   css: CSSStyleDeclaration,
 ) {
   const bounds = element.getBoundingClientRect();
   const clone = element.cloneNode(true) as SVGSVGElement;
-  clone.setAttribute("width", String(Math.ceil(bounds.width)));
-  clone.setAttribute("height", String(Math.ceil(bounds.height)));
+  const doc = element.ownerDocument;
+  const sources = [element, ...Array.from(element.querySelectorAll("*"))];
+  const copies = [clone, ...Array.from(clone.querySelectorAll("*"))];
+  for (let i = 0; i < sources.length; i++) {
+    const source = sources[i];
+    const copy = copies[i];
+    if (!source || !copy || !(copy as SVGElement).style) continue;
+    const computed = getComputedStyle(source);
+    for (const name of presentation)
+      (copy as SVGElement).style.setProperty(
+        name,
+        computed.getPropertyValue(name),
+      );
+  }
+  const pending = new Set<string>();
+  const copied = new Set<string>();
+  const collect = (node: Element) => {
+    const text = new XMLSerializer().serializeToString(node);
+    for (const match of text.matchAll(
+      /url\(["']?#([^)"'\s]+)["']?\)|href="#([^"]+)"/g,
+    )) {
+      const id = match[1] ?? match[2];
+      if (id) pending.add(id);
+    }
+  };
+  collect(clone);
+  const defs = doc.createElementNS(svgNamespace, "defs");
+  while (pending.size) {
+    const [id] = pending;
+    if (id === undefined) break;
+    pending.delete(id);
+    if (copied.has(id)) continue;
+    copied.add(id);
+    if (clone.querySelector(`[id="${CSS.escape(id)}"]`)) continue;
+    const found = doc.getElementById(id);
+    if (!found) continue;
+    const copy = found.cloneNode(true) as Element;
+    defs.append(copy);
+    collect(copy);
+  }
+  if (defs.childNodes.length) clone.prepend(defs);
+  clone.setAttribute("xmlns", svgNamespace);
+  clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+  // Render at twice the CSS size so the bitmap stays sharp when scaled in Figma.
+  const density = bounds.width * bounds.height * 4 > 16_000_000 ? 1 : 2;
+  clone.setAttribute("width", String(Math.ceil(bounds.width * density)));
+  clone.setAttribute("height", String(Math.ceil(bounds.height * density)));
+  if (!clone.getAttribute("viewBox") && bounds.width && bounds.height)
+    clone.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
   clone.style.setProperty("color", css.color);
-  clone.style.setProperty("fill", css.fill);
-  clone.style.setProperty("stroke", css.stroke);
   // The serialized SVG is decoded as an image. It is never inserted into a document.
-  const blob = new Blob([new XMLSerializer().serializeToString(clone)], {
-    type: "image/svg+xml",
-  });
-  return checkedImage(blob);
+  return svgToPng(
+    new XMLSerializer().serializeToString(clone),
+    Math.ceil(bounds.width * density),
+    Math.ceil(bounds.height * density),
+  );
 }
 
 export function createImageLoader(policy: ResourcePolicy): ImageLoader {

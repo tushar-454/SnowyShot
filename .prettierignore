@@ -11,3 +11,6 @@ dist/
 dist-*/
 apps/figma-plugin/artifacts/
 tests/figma-plugin/fixtures/
+
+# Whitespace is significant in the stress fixtures (pre, inline spacing, entities).
+tests/fixtures/stress/

@@ -1,30 +1,43 @@
 import { createFigmaConverter, type FigmaClipboard } from "@figit/dom-to-figma";
 import { encodeFigmaData } from "@figit/fig-kiwi";
-import { toHex } from "./bytes";
-import { hash as digest } from "./hash";
-import { validateLayers } from "./clipboard";
-import { decoration, pageCanvas, readBlur, type Layer } from "./fidelity";
+import { analyze, type Analysis, type Embed } from "./analyze";
 import {
-  canvasBlob,
+  auditDocument,
+  buildReport,
+  compareTrace,
+  coverageWarnings,
+  describeElement,
+  summarize,
+  type CoverageReport,
+  type OwnLayer,
+  type ResolvedEntry,
+} from "./audit";
+import { toHex } from "./bytes";
+import { validateLayers } from "./clipboard";
+import {
+  pageCanvas,
+  solidPaint,
+  type Decoration,
+  type Layer,
+} from "./fidelity";
+import { hash as digest } from "./hash";
+import {
   checkedImage,
   createFontLoader,
   createImageLoader,
-  cssUrls,
-  loadImage,
-  rasterizeSvg,
   readPageResource,
   type ResourcePolicy,
 } from "./resources";
-import { isCanvas, isImage, isSvgRoot, isVideo } from "./dom";
 import {
   captureBounds,
   elementName,
   maxCaptureBytes,
-  maxElements,
   sceneSchema,
   type Capture,
   type Scene,
 } from "./scene";
+import { Holder } from "./synthetic";
+import { resolveDomPath } from "./trace";
 
 export { clipboardHtml } from "./clipboard";
 export {
@@ -34,275 +47,85 @@ export {
   readPageResource,
   readBounded,
 } from "./resources";
-export type { Capture, Scene } from "./scene";
+export type { Capture, Coverage, Scene } from "./scene";
+export type { CoverageReport } from "./audit";
+export {
+  buildReport,
+  compareGeometry,
+  controlText,
+  coverageWarnings,
+  isSensitiveInput,
+  summarize,
+} from "./audit";
+export { maskText } from "./controls";
 
 type FrameRequest = {
   roots: Element[];
   fullPage: boolean;
   autoLayout: boolean;
   /**
-   * Include form controls. Live-page capture hides them as private fields.
-   * Trusted offline imports of local HTML files set this to render them.
+   * Trusted offline imports of local HTML files set this. Live capture masks
+   * passwords, card numbers, one-time codes and fields that use
+   * `-webkit-text-security`; with this flag only passwords stay masked, because
+   * a browser never draws their characters either.
    */
   includeFields?: boolean;
+  /** Run the coverage audit and report unconverted elements (default true). */
+  audit?: boolean;
+  /**
+   * Resolves a shadow root, including closed ones. Extensions pass
+   * `chrome.dom.openOrClosedShadowRoot`; the default reads open roots only.
+   */
+  shadowRoot?: (element: Element) => ShadowRoot | null;
   progress: (stage: string, percent: number) => void;
 } & Omit<ResourcePolicy, "warn">;
-
-type Embed = {
-  element: Element;
-  host: Element;
-  owner: Element;
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-  name: string;
-};
 
 type FrameNode = Extract<
   FigmaClipboard["nodeChanges"][number],
   { type: "FRAME" }
 >;
 type Paint = NonNullable<FrameNode["fillPaints"]>[number];
-const privateFields =
-  "input,textarea,select,[contenteditable]:not([contenteditable=false])";
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve));
-const defaultYield = 120;
 
-function renderedText(element: Element) {
-  return Array.from(element.childNodes)
-    .filter((node) => node.nodeType === Node.TEXT_NODE)
-    .map((node) => node.textContent)
-    .join("");
-}
+const blendModes: Record<string, string> = {
+  multiply: "MULTIPLY",
+  screen: "SCREEN",
+  overlay: "OVERLAY",
+  darken: "DARKEN",
+  lighten: "LIGHTEN",
+  "color-dodge": "COLOR_DODGE",
+  "color-burn": "COLOR_BURN",
+  "hard-light": "HARD_LIGHT",
+  "soft-light": "SOFT_LIGHT",
+  difference: "DIFFERENCE",
+  exclusion: "EXCLUSION",
+  hue: "HUE",
+  saturation: "SATURATION",
+  color: "COLOR",
+  luminosity: "LUMINOSITY",
+};
 
-async function analyze(
-  roots: Element[],
-  policy: ResourcePolicy,
-  hiddenFields: string,
-) {
-  const background = new Map<Element, string[]>();
-  const raster = new Map<Element, Blob>();
-  const blurs = new Map<Element, ReturnType<typeof readBlur>>();
-  const decorations = new Map<
-    Element,
-    NonNullable<ReturnType<typeof decoration>>[]
-  >();
-  const rasterizeChildren = new WeakSet<Element>();
-  const responsiveImages = new Map<string, Promise<Blob>>();
-  const bengaliFamilies = new Set<string>();
-  const skipped = new WeakSet<Element>();
-  let elements = 0;
-  // Elements that are present but not drawn. Hidden-by-opacity content is
-  // usually something a script or animation reveals, so it is worth counting.
-  let invisible = 0;
-  let totalRaster = 0;
-  const embedded: Embed[] = [];
-  const scopes = [...roots];
-  function addEmbed(element: Element, host: Element, owner: Element) {
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    if (embedded.length >= 64) {
-      policy.warn("The embedded content limit was reached.");
-      return;
+const defaultShadowRoot = (element: Element) => element.shadowRoot;
+function pageShadowRoot(): (element: Element) => ShadowRoot | null {
+  const dom = (
+    globalThis as unknown as {
+      chrome?: {
+        dom?: { openOrClosedShadowRoot?: (e: Element) => ShadowRoot | null };
+      };
     }
-    const hostRect = host.getBoundingClientRect();
-    const isFrame = host.localName === "iframe" || host.localName === "frame";
-    embedded.push({
-      element,
-      host,
-      owner,
-      width: Math.ceil(rect.width),
-      height: Math.ceil(rect.height),
-      name: elementName(element),
-      x: rect.x + (isFrame ? host.clientLeft : -hostRect.x),
-      y: rect.y + (isFrame ? host.clientTop : -hostRect.y),
-    });
-    scopes.push(element);
-  }
-  for (const root of scopes) {
-    const pending: { element: Element; level: number }[] = [
-      { element: root, level: 0 },
-    ];
-    while (pending.length) {
-      policy.signal.throwIfAborted();
-      if (++elements > maxElements)
-        throw new Error(
-          "This page is too large. Select a smaller region or element.",
-        );
-      if (elements % defaultYield === 0) await pause();
-      const { element, level } = pending.pop()!;
-      if (level > 300)
-        throw new Error(
-          "This page contains very deeply nested elements. Select a smaller element.",
-        );
-      const tag = element.localName;
-      if (
-        element.matches(
-          `[data-snowyshot-host],${hiddenFields}script,style,head,template,noscript`,
-        )
-      ) {
-        skipped.add(element);
-        continue;
-      }
-      const css = getComputedStyle(element);
-      if (css.display === "none" || css.opacity === "0") {
-        skipped.add(element);
-        if (css.display !== "none") invisible++;
-        continue;
-      }
-      if (css.visibility === "hidden") {
-        skipped.add(element);
-        invisible++;
-        if (element.children.length)
-          policy.warn(
-            "A hidden subtree may contain explicitly visible descendants.",
-          );
-        continue;
-      }
-      if (element.shadowRoot) {
-        for (const child of Array.from(element.shadowRoot.children).slice(
-          0,
-          64,
-        ))
-          addEmbed(child, element, root);
-        if (
-          Array.from(element.shadowRoot.childNodes).some(
-            (node) =>
-              node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
-          )
-        ) {
-          policy.warn("Unwrapped text in an open shadow root was omitted.");
-        }
-      } else if (tag.includes("-") && !element.childNodes.length) {
-        policy.warn("A custom element may contain a closed shadow tree.");
-      }
-      if (tag === "iframe" || tag === "frame") {
-        const frameDocument = (element as HTMLIFrameElement).contentDocument;
-        if (frameDocument?.body) addEmbed(frameDocument.body, element, root);
-        else policy.warn("An inaccessible embedded frame was omitted.");
-      }
-      if (
-        css.maskImage !== "none" ||
-        css.clipPath !== "none" ||
-        css.mixBlendMode !== "normal"
-      ) {
-        policy.warn(
-          "Some masks, clip paths, or blend modes may differ from the browser.",
-        );
-      }
-      const effects = readBlur(css, policy.warn);
-      if (effects.length) blurs.set(element, effects);
-      const generated = (["::before", "::after"] as const).flatMap((pseudo) => {
-        const layer = decoration(element, css, pseudo, policy.warn);
-        return layer ? [layer] : [];
-      });
-      if (generated.length) decorations.set(element, generated);
-      if (/[\u0980-\u09ff]/u.test(renderedText(element))) {
-        bengaliFamilies.add(
-          (css.fontFamily.split(",")[0] ?? "")
-            .replaceAll(/['"]/g, "")
-            .trim()
-            .toLowerCase(),
-        );
-      }
-      if (css.backgroundImage.includes("url(")) {
-        background.set(
-          element,
-          cssUrls(css.backgroundImage, element.baseURI).slice(0, 6),
-        );
-        if (
-          !["center", "50% 50%"].includes(css.backgroundPosition) ||
-          css.backgroundRepeat !== "no-repeat"
-        ) {
-          policy.warn(
-            "CSS background image positioning and repetition are approximated.",
-          );
-        }
-      }
-      if (
-        isImage(element) &&
-        element.currentSrc &&
-        element.currentSrc !== element.src
-      ) {
-        // Upstream caches by fallback .src. Different responsive candidates of
-        // the same fallback need separate fills to reflect currentSrc.
-        try {
-          let image = responsiveImages.get(element.currentSrc);
-          if (!image) {
-            image = loadImage(element, policy);
-            responsiveImages.set(element.currentSrc, image);
-            const blob = await image;
-            totalRaster += blob.size;
-            if (blob.size > 8 * 1024 * 1024 || totalRaster > 12 * 1024 * 1024) {
-              responsiveImages.delete(element.currentSrc);
-              throw new Error("Responsive image budget exceeded.");
-            }
-          }
-          raster.set(element, await image);
-        } catch {
-          policy.warn(
-            "A browser-selected responsive image could not be embedded.",
-          );
-        }
-      }
-      if (
-        isSvgRoot(element) &&
-        element.querySelector("use,filter,mask,foreignObject")
-      ) {
-        try {
-          const blob = await rasterizeSvg(element, css);
-          totalRaster += blob.size;
-          if (blob.size > 8 * 1024 * 1024 || totalRaster > 12 * 1024 * 1024)
-            throw new Error("SVG raster budget exceeded.");
-          raster.set(element, blob);
-          rasterizeChildren.add(element);
-          policy.warn("A complex SVG was rasterized.");
-          continue;
-        } catch {
-          policy.warn("Complex SVG features may differ in Figma.");
-        }
-      }
-      if (isCanvas(element) || isVideo(element)) {
-        try {
-          const blob = isCanvas(element)
-            ? await canvasBlob(element, element.width, element.height)
-            : await canvasBlob(
-                element,
-                element.videoWidth,
-                element.videoHeight,
-              );
-          totalRaster += blob.size;
-          if (blob.size > 8 * 1024 * 1024 || totalRaster > 12 * 1024 * 1024)
-            throw new Error("Raster budget exceeded.");
-          raster.set(element, blob);
-        } catch {
-          policy.warn("A canvas or video frame could not be rasterized.");
-        }
-      }
-      if (element.children.length > maxElements - elements)
-        throw new Error("This page has too many elements.");
-      for (let i = element.children.length - 1; i >= 0; i--) {
-        const child = element.children.item(i);
-        if (child) pending.push({ element: child, level: level + 1 });
-      }
+  ).chrome?.dom;
+  const reader = dom?.openOrClosedShadowRoot;
+  if (!reader) return defaultShadowRoot;
+  // The API only accepts HTML elements and throws for anything else.
+  return (element) => {
+    if (element.namespaceURI !== "http://www.w3.org/1999/xhtml")
+      return defaultShadowRoot(element);
+    try {
+      return reader.call(dom, element);
+    } catch {
+      return defaultShadowRoot(element);
     }
-  }
-  if (invisible)
-    policy.warn(
-      `${invisible} element(s) with opacity 0 or hidden visibility were skipped. If a script or animation shows them in a browser, they are missing from the import.`,
-    );
-  return {
-    elements,
-    background,
-    raster,
-    blurs,
-    decorations,
-    rasterizeChildren,
-    skipped,
-    bengaliFamilies,
-    embedded,
   };
 }
 
@@ -312,13 +135,13 @@ async function imagePaint(
   document: FigmaClipboard,
   cache: Map<string, Paint>,
 ): Promise<Paint> {
-  const bytes = await blob.arrayBuffer();
-  const hash = await digest("SHA-1", new Uint8Array(bytes));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const hash = await digest("SHA-1", bytes);
   const key = toHex(hash);
   const found = cache.get(key);
   if (found) return { ...found, imageScaleMode: scale } as Paint;
   const dataBlob = document.blobs.length;
-  document.blobs.push({ bytes: Array.from(new Uint8Array(bytes)) });
+  document.blobs.push({ bytes: Array.from(bytes) });
   const paint: Paint = {
     type: "IMAGE",
     opacity: 1,
@@ -331,6 +154,56 @@ async function imagePaint(
   return paint;
 }
 
+/** Loads lazy and still-loading images so they have pixels to capture. */
+async function primeImages(
+  roots: Element[],
+  policy: ResourcePolicy,
+  restores: (() => void)[],
+) {
+  const waits: Promise<unknown>[] = [];
+  let lazy = 0;
+  for (const root of roots) {
+    for (const image of root.querySelectorAll("img")) {
+      if (image.complete && image.naturalWidth > 0) continue;
+      const source = image.currentSrc || image.src || image.srcset;
+      if (!source) continue;
+      let timeout = 2500;
+      if (image.loading === "lazy") {
+        if (++lazy > 300) {
+          policy.warn("Some lazy images beyond the first 300 were not loaded.");
+          break;
+        }
+        const previous = image.getAttribute("loading");
+        image.setAttribute("loading", "eager");
+        restores.push(() => {
+          if (previous === null) image.removeAttribute("loading");
+          else image.setAttribute("loading", previous);
+        });
+        timeout = 4000;
+      }
+      waits.push(
+        Promise.race([
+          image.decode(),
+          new Promise((resolve) => setTimeout(resolve, timeout)),
+        ]).catch(() => undefined),
+      );
+    }
+  }
+  if (waits.length) await Promise.all(waits);
+  policy.signal.throwIfAborted();
+}
+
+/** A readable layer name: aria-label, id, first class or the tag. */
+function layerName(element: Element, fallback: string) {
+  const label = element.getAttribute("aria-label")?.trim();
+  if (label) return label.slice(0, 80);
+  const tag = element.localName;
+  if (element.id) return `${tag}#${element.id}`.slice(0, 80);
+  const first = element.classList.item(0);
+  if (first) return `${tag}.${first}`.slice(0, 80);
+  return fallback || tag;
+}
+
 /**
  * The normalized, encoder-independent conversion result. Both the clipboard
  * exporter (`capture`) and native importers (the Figma plugin) consume it.
@@ -338,12 +211,35 @@ async function imagePaint(
 export interface Conversion {
   scene: Scene;
   document: FigmaClipboard;
+  /** Full coverage audit when `audit` was not disabled. */
+  audit?: CoverageReport;
+}
+
+interface RunContext {
+  policy: ResourcePolicy;
+  roots: Element[];
+  frames: {
+    element: Element;
+    name: string;
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+  }[];
+  document: Document;
+  started: number;
+  warn: (message: string) => void;
+  warnings: Set<string>;
+  restores: (() => void)[];
+  holder: Holder;
+  failures: string[];
+  originalWarn: typeof console.warn;
 }
 
 export class SnowyEngine {
   /** Converts a live DOM selection and encodes it for the Figma clipboard. */
   async capture(request: FrameRequest): Promise<Capture> {
-    const { scene, document } = await this.convert(request);
+    const { scene, document, audit } = await this.convert(request);
     request.progress("Encoding clipboard", 90);
     await pause();
     request.signal.throwIfAborted();
@@ -351,12 +247,13 @@ export class SnowyEngine {
     if (bytes.length > maxCaptureBytes)
       throw new Error("Figma capture is too large. Select fewer elements.");
     request.progress("Ready to copy", 100);
-    return { scene, bytes };
+    return { scene, bytes, audit };
   }
 
   /**
    * Runs the single conversion pipeline and returns the validated node
    * document without encoding it. This is the engine's only conversion path.
+   * Every temporary change to the page is undone before it returns or throws.
    */
   async convert(request: FrameRequest): Promise<Conversion> {
     const started = performance.now();
@@ -404,14 +301,67 @@ export class SnowyEngine {
       x += frame.width + 32;
     }
 
+    const restores: (() => void)[] = [];
+    const holder = new Holder();
+    const originalWarn = console.warn;
+    try {
+      return await this.run(request, {
+        policy,
+        roots,
+        frames,
+        document,
+        started,
+        warn,
+        warnings,
+        restores,
+        holder,
+        failures: [],
+        originalWarn,
+      });
+    } finally {
+      console.warn = originalWarn;
+      holder.dispose();
+      for (const restore of restores.reverse()) {
+        try {
+          restore();
+        } catch {
+          /* The element may have been removed by the page. */
+        }
+      }
+    }
+  }
+
+  private async run(
+    request: FrameRequest,
+    context: RunContext,
+  ): Promise<Conversion> {
+    const {
+      policy,
+      roots,
+      frames,
+      document,
+      started,
+      warn,
+      restores,
+      holder,
+      failures,
+    } = context;
     const canvases = frames.map(({ element }) =>
       request.fullPage ? pageCanvas(element) : undefined,
     );
     if (canvases.some((canvas) => canvas?.approximate))
       warn("Some page canvas backgrounds may differ in Figma.");
+    request.progress("Loading lazy images", 10);
+    await primeImages(roots, policy, restores);
     request.progress("Extracting DOM and computed styles", 15);
-    const hiddenFields = request.includeFields ? "" : `${privateFields},`;
-    const analysis = await analyze(roots, policy, hiddenFields);
+    const analysis = await analyze({
+      roots,
+      policy,
+      includeFields: Boolean(request.includeFields),
+      shadowRootOf: request.shadowRoot ?? pageShadowRoot(),
+      holder,
+    });
+    materialize(analysis, holder, warn);
     request.progress("Resolving assets and fonts", 30);
     const fonts: Scene["fonts"] = [];
     const converter = createFigmaConverter({
@@ -425,25 +375,19 @@ export class SnowyEngine {
       classify(element, kind) {
         if (
           request.signal.aborted ||
+          kind === "skip" ||
           analysis.skipped.has(element) ||
-          (!request.includeFields && element.matches(privateFields))
+          !analysis.visited.has(element)
         )
           return "skip";
-        if (element.parentElement?.closest("svg")) {
-          for (
-            let parent: Element | null = element.parentElement;
-            parent;
-            parent = parent.parentElement
-          ) {
-            if (analysis.rasterizeChildren.has(parent)) return "skip";
-            if (parent.localName === "svg") break;
-          }
-        }
-        if (analysis.raster.has(element) && element.localName === "img")
+        if (analysis.raster.has(element) || analysis.frames.has(element))
           return "frame";
         if (
           kind === "text" &&
-          (analysis.blurs.has(element) || analysis.decorations.has(element))
+          (analysis.blurs.has(element) ||
+            analysis.decorations.has(element) ||
+            analysis.boxRaster.has(element) ||
+            analysis.placeholders.has(element))
         )
           return "frame";
         return kind;
@@ -451,6 +395,19 @@ export class SnowyEngine {
       layout: request.autoLayout ? "auto" : "absolute",
       trace: true,
     });
+
+    // The converter reports a node it could not build with console.warn and moves on.
+    console.warn = (...args: unknown[]) => {
+      if (
+        typeof args[0] === "string" &&
+        args[0].startsWith("Failed to process node")
+      ) {
+        const error = args[1];
+        failures.push(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      context.originalWarn.apply(console, args);
+    };
 
     try {
       request.progress("Building Figma layers", 45);
@@ -467,7 +424,12 @@ export class SnowyEngine {
         })),
       ];
       const result = await converter.convert({ frames: allFrames });
+      console.warn = context.originalWarn;
       request.signal.throwIfAborted();
+      if (failures.length)
+        warn(
+          `${failures.length} element(s) failed during conversion and were left out: ${failures[0]?.slice(0, 120)}`,
+        );
       const nodes = result.document.nodeChanges;
       const byId = new Map(nodes.map((node) => [node.guid.localID, node]));
       request.progress("Optimizing layers", 75);
@@ -479,10 +441,7 @@ export class SnowyEngine {
         const paint = canvases[index]?.paint;
         wrapper.fillPaints = paint ? [paint] : [];
       }
-      const generatedHosts = new Map<
-        FrameNode,
-        NonNullable<ReturnType<typeof decoration>>[]
-      >();
+      const generatedHosts = new Map<FrameNode, Decoration[]>();
       const stacking = new Map<Layer, number>();
       const owners = new Map(
         wrappers.map((node, index) => [node.guid.localID, index]),
@@ -494,11 +453,7 @@ export class SnowyEngine {
       const findOwner = (id: number) => {
         const path: number[] = [];
         let current: number | undefined = id;
-        while (
-          current !== undefined &&
-          !owners.has(current) &&
-          path.length < 305
-        ) {
+        while (current !== undefined && !owners.has(current)) {
           path.push(current);
           current = byId.get(current)?.parentIndex?.guid.localID;
         }
@@ -507,35 +462,102 @@ export class SnowyEngine {
           for (const guid of path) owners.set(guid, owner);
         return owner;
       };
+
+      const own = new Map<Element, OwnLayer>();
+      const ownGuid = new Map<Element, number>();
+      const textNodes = new Set<Text>();
+      const resolved: ResolvedEntry[] = [];
+      const synthetic = new Map<Element, Set<string>>();
+      const removed = new Set<number>();
+      const rootRects = new Map<Element, DOMRect>();
+      const rootRect = (root: Element) => {
+        let rect = rootRects.get(root);
+        if (!rect) {
+          rect = root.getBoundingClientRect();
+          rootRects.set(root, rect);
+        }
+        return rect;
+      };
+      let hiddenLayers = 0;
+      const auditEnabled = request.audit !== false;
       let fillsBytes = 0;
       for (const entry of result.trace?.entries ?? []) {
-        if (
-          entry.tag === "#text" ||
-          (!analysis.background.size &&
-            !analysis.raster.size &&
-            !embeddedHosts.size &&
-            !analysis.blurs.size &&
-            !analysis.decorations.size &&
-            !canvases.some((canvas) => canvas?.propagate))
-        )
-          continue;
-        const owner = findOwner(entry.guid.localID);
-        if (owner === undefined) continue;
-        const root = allFrames[owner]?.element;
+        const scope = findOwner(entry.guid.localID);
+        const root =
+          scope === undefined ? undefined : allFrames[scope]?.element;
         const node = byId.get(entry.guid.localID);
-        if (!root || !node) continue;
-        let element: Element | null;
-        try {
-          element =
-            entry.domPath === ":scope"
-              ? root
-              : root.querySelector(entry.domPath);
-        } catch {
-          continue;
+        if (scope === undefined || !root || !node) continue;
+        const hit = resolveDomPath(root, entry.domPath);
+        if (!hit) continue;
+        const element = hit.element;
+        const css = getComputedStyle(element);
+        if (entry.tag === "#text") {
+          const text =
+            hit.textIndex === undefined
+              ? undefined
+              : element.childNodes[hit.textIndex];
+          if (
+            analysis.leafHosts.has(element) ||
+            analysis.rasterRoots.has(element)
+          ) {
+            // Fallback content the browser does not draw (textarea default, canvas
+            // text), or text already inside a raster fallback.
+            removed.add(node.guid.localID);
+            continue;
+          }
+          if (text?.nodeType === Node.TEXT_NODE) textNodes.add(text as Text);
+          // The parent frame already carries the element's opacity.
+          if (node.parentIndex?.guid.localID === ownGuid.get(element))
+            node.opacity = 1;
+          if (analysis.hiddenSelf.has(element)) node.visible = false;
+          shapeText(node, css, element, text ?? undefined);
+        } else {
+          const representation =
+            entry.kind === "text"
+              ? "text"
+              : entry.kind === "vector"
+                ? "vector"
+                : entry.kind === "image"
+                  ? "image"
+                  : "native";
+          own.set(element, { representation, kind: entry.kind });
+          ownGuid.set(element, node.guid.localID);
+          if (entry.kind === "text") shapeText(node, css, element);
+          if (node.type !== "TEXT" && entry.domPath !== ":scope")
+            node.name = layerName(element, node.name);
+          if (analysis.hidden.has(element)) {
+            node.visible = false;
+            hiddenLayers++;
+          }
+          if (analysis.hiddenSelf.has(element)) {
+            if (node.type === "TEXT") node.visible = false;
+            else if ("fillPaints" in node) {
+              node.fillPaints = [];
+              if ("strokePaints" in node) node.strokePaints = [];
+              if ("effects" in node) node.effects = [];
+            }
+          }
+          const blend = analysis.blends.get(element);
+          if (blend && blendModes[blend]) node.blendMode = blendModes[blend];
+          else if (blend)
+            warn(`The ${blend} blend mode has no Figma equivalent.`);
         }
-        if (!element) continue;
+        if (auditEnabled)
+          resolved.push({
+            guid: entry.guid.localID,
+            kind: entry.kind,
+            tag: entry.tag,
+            rect: entry.rect,
+            scope,
+            root: entry.domPath === ":scope",
+            selector: () => describeElement(element),
+            exempt:
+              css.position === "fixed" ||
+              entry.tag === "#text" ||
+              outside(entry.rect, rootRect(root)),
+          });
+        if (entry.tag === "#text") continue;
         if (analysis.decorations.size) {
-          const css = getComputedStyle(element);
           const z = Number(css.zIndex);
           if (css.position !== "static")
             stacking.set(node, z < 0 ? 1 : z > 0 ? 3 : 2);
@@ -566,21 +588,39 @@ export class SnowyEngine {
           }
         }
         if (node.type !== "FRAME") continue;
+        independentBorders(node, css);
+        // Scroll containers, `overflow: clip` and the like all cut off their content.
+        // The root element's overflow belongs to the viewport, not to its box.
+        if (
+          (css.overflowX !== "visible" || css.overflowY !== "visible") &&
+          element.localName !== "body" &&
+          element.localName !== "html"
+        )
+          node.frameMaskDisabled = false;
         const generated = analysis.decorations.get(element);
         if (generated) generatedHosts.set(node, generated);
 
         if (embeddedHosts.has(element)) {
-          let scope = hosts.get(root);
-          if (!scope) {
-            scope = new Map();
-            hosts.set(root, scope);
+          let scopeHosts = hosts.get(root);
+          if (!scopeHosts) {
+            scopeHosts = new Map();
+            hosts.set(root, scopeHosts);
           }
-          scope.set(element, node);
+          scopeHosts.set(element, node);
+        }
+        const label = analysis.placeholders.get(element);
+        if (label) {
+          node.name = label;
+          if (!node.fillPaints?.length) {
+            const fill = solidPaint("rgb(243, 244, 246)");
+            if (fill) node.fillPaints = [fill];
+          }
         }
         const raster = analysis.raster.get(element);
+        const box = analysis.boxRaster.get(element);
         const urls = analysis.background.get(element) ?? [];
-        const canvas = element === root && canvases[owner];
-        const wrapper = wrappers[owner];
+        const canvas = element === root && canvases[scope];
+        const wrapper = wrappers[scope];
         if (
           canvas &&
           canvas.propagate &&
@@ -591,9 +631,9 @@ export class SnowyEngine {
           wrapper.fillPaints = node.fillPaints ?? [];
           node.fillPaints = [];
         }
-        if (!raster && !urls.length) continue;
+        if (!raster && !box && !urls.length) continue;
         const paints: Paint[] = [];
-        const size = getComputedStyle(element).backgroundSize;
+        const size = css.backgroundSize;
         for (const source of [...urls].reverse()) {
           try {
             let asset = backgrounds.get(source);
@@ -602,7 +642,7 @@ export class SnowyEngine {
               backgrounds.set(source, asset);
               const blob = await asset;
               fillsBytes += blob.size;
-              if (fillsBytes > 10 * 1024 * 1024) {
+              if (fillsBytes > 24 * 1024 * 1024) {
                 backgrounds.delete(source);
                 throw new Error("Image budget exceeded.");
               }
@@ -621,34 +661,62 @@ export class SnowyEngine {
               ),
             );
           } catch {
+            policy.signal.throwIfAborted();
             warn(
               "A CSS background image was unavailable offline or could not be embedded.",
             );
           }
         }
-        if (raster) {
+        if (box) {
           try {
-            paints.push(
+            node.fillPaints = [
               await imagePaint(
-                raster,
-                getComputedStyle(element).objectFit === "cover"
-                  ? "FILL"
-                  : getComputedStyle(element).objectFit === "contain"
-                    ? "FIT"
-                    : "STRETCH",
+                box.blob,
+                "STRETCH",
                 result.document,
                 imageCache,
               ),
-            );
+            ];
+            if (box.border) {
+              node.strokePaints = [];
+              node.strokeWeight = 0;
+            }
           } catch {
-            warn("A canvas or video frame could not be embedded.");
+            warn("A CSS background could not be embedded.");
+          }
+        }
+        if (raster) {
+          try {
+            const replace = analysis.rasterRoots.has(element);
+            const fit = css.objectFit;
+            const prepared = analysis.stretch.has(element);
+            const paint = await imagePaint(
+              raster,
+              prepared || replace
+                ? "STRETCH"
+                : fit === "cover"
+                  ? "FILL"
+                  : fit === "contain"
+                    ? "FIT"
+                    : "STRETCH",
+              result.document,
+              imageCache,
+            );
+            if (replace) {
+              node.fillPaints = [paint];
+              node.strokePaints = [];
+              node.strokeWeight = 0;
+            } else paints.push(paint);
+          } catch {
+            warn("A canvas, video or image fallback could not be embedded.");
           }
         }
         const target =
           canvas && canvas.propagate && wrapper?.type === "FRAME" && !raster
             ? wrapper
             : node;
-        target.fillPaints = [...(target.fillPaints ?? []), ...paints];
+        if (paints.length)
+          target.fillPaints = [...(target.fillPaints ?? []), ...paints];
         request.signal.throwIfAborted();
       }
       if (generatedHosts.size) {
@@ -699,6 +767,7 @@ export class SnowyEngine {
         }),
       );
       const positions = new Map<number, number>();
+      const grafted = new Set<Embed>();
       for (const node of nodes) {
         const parent = node.parentIndex?.guid.localID;
         if (parent === undefined) continue;
@@ -709,11 +778,12 @@ export class SnowyEngine {
           warn("Some embedded content could not be placed in its host frame.");
           continue;
         }
+        grafted.add(region);
         const position = (positions.get(host.guid.localID) ?? 0) + 1;
         positions.set(host.guid.localID, position);
         node.parentIndex = {
           guid: host.guid,
-          position: `z${position.toString().padStart(3, "0")}`,
+          position: `z${position.toString().padStart(6, "0")}`,
         };
         if (node.transform) {
           node.transform.m02 = region.x;
@@ -728,6 +798,12 @@ export class SnowyEngine {
         }
         if (region.host.localName === "iframe") host.frameMaskDisabled = false;
       }
+      for (const region of grafted)
+        if (region.synthetic) {
+          const set = synthetic.get(region.host) ?? new Set<string>();
+          set.add(region.synthetic);
+          synthetic.set(region.host, set);
+        }
       const remainingParents = new Set(
         nodes.flatMap((node) =>
           node.parentIndex ? [node.parentIndex.guid.localID] : [],
@@ -735,11 +811,12 @@ export class SnowyEngine {
       );
       result.document.nodeChanges = nodes.filter(
         (node) =>
-          !embeddedByGuid.has(node.guid.localID) ||
-          remainingParents.has(node.guid.localID),
+          !removed.has(node.guid.localID) &&
+          (!embeddedByGuid.has(node.guid.localID) ||
+            remainingParents.has(node.guid.localID)),
       );
       const layers = result.document.nodeChanges;
-      for (const node of nodes) {
+      for (const node of layers) {
         if (node.parentIndex && /^\d+$/.test(node.parentIndex.position)) {
           node.parentIndex.position = node.parentIndex.position.padStart(
             8,
@@ -758,6 +835,49 @@ export class SnowyEngine {
             imageIndices.add(paint.image.dataBlob);
         }
       }
+      let audit: CoverageReport | undefined;
+      if (auditEnabled) {
+        request.progress("Auditing coverage", 85);
+        const auditStarted = performance.now();
+        const records = await auditDocument({
+          scopes: [
+            ...frames.map((frame) => frame.element),
+            ...analysis.embedded
+              .filter((region) => !region.synthetic)
+              .map((region) => region.element),
+          ],
+          style: (element) => getComputedStyle(element),
+          pseudo: (element, which) => getComputedStyle(element, which),
+          own,
+          textNodes,
+          synthetic,
+          rasterRoots: analysis.rasterRoots,
+          placeholders: new Set(analysis.placeholders.keys()),
+          embedded: new Set(
+            analysis.embedded
+              .filter((region) => !region.synthetic && grafted.has(region))
+              .map((region) => region.host),
+          ),
+          hidden: analysis.hidden,
+          reasons: analysis.reasons,
+          signal: request.signal,
+        });
+        const layerBoxes = new Map(
+          layers.map((layer) => [
+            layer.guid.localID,
+            {
+              parent: layer.parentIndex?.guid.localID,
+              size: layer.size,
+              transform: layer.transform,
+            },
+          ]),
+        );
+        audit = buildReport(records, compareTrace(resolved, layerBoxes));
+        audit.durationMs = Math.round(performance.now() - auditStarted);
+        for (const message of coverageWarnings(audit)) warn(message);
+      }
+      for (const message of summaryWarnings(analysis, hiddenLayers))
+        warn(message);
       const assetBytes = [...imageIndices].reduce(
         (sum, index) => sum + (result.document.blobs[index]?.bytes.length ?? 0),
         0,
@@ -773,7 +893,7 @@ export class SnowyEngine {
           y,
         })),
         fonts: fonts.slice(0, 512),
-        warnings: [...warnings],
+        warnings: [...context.warnings],
         counts: {
           elements: analysis.elements,
           layers: layers.length,
@@ -781,10 +901,183 @@ export class SnowyEngine {
           assetBytes,
         },
         durationMs: Math.round(performance.now() - started),
+        coverage: audit ? summarize(audit) : undefined,
       });
-      return { scene, document: result.document };
+      return { scene, document: result.document, audit };
     } finally {
       converter.clearCache();
+    }
+  }
+}
+
+/** Per-side border widths: Figma strokes can differ per side. */
+function independentBorders(node: FrameNode, css: CSSStyleDeclaration) {
+  if (!node.strokePaints?.length) return;
+  const sides = [
+    css.borderTopWidth,
+    css.borderRightWidth,
+    css.borderBottomWidth,
+    css.borderLeftWidth,
+  ].map((value) => Number.parseFloat(value) || 0);
+  if (sides.every((value) => value === sides[0])) return;
+  const [top = 0, right = 0, bottom = 0, left = 0] = sides;
+  Object.assign(node, {
+    borderStrokeWeightsIndependent: true,
+    borderTopWeight: top,
+    borderRightWeight: right,
+    borderBottomWeight: bottom,
+    borderLeftWeight: left,
+    strokeWeight: Math.max(top, right, bottom, left),
+  });
+}
+
+/** True when a box lies completely outside the capture root (positioned off-screen). */
+function outside(
+  box: { x: number; y: number; width: number; height: number },
+  root: DOMRect,
+) {
+  return (
+    box.x + box.width < root.left - 1 ||
+    box.x > root.right + 1 ||
+    box.y + box.height < root.top - 1 ||
+    box.y > root.bottom + 1
+  );
+}
+
+function summaryWarnings(analysis: Analysis, hiddenLayers: number) {
+  const messages: string[] = [];
+  const { notes } = analysis;
+  if (hiddenLayers)
+    messages.push(
+      `${hiddenLayers} element(s) with opacity 0 were kept as hidden layers. If a script or animation shows them in a browser, turn them on in Figma.`,
+    );
+  if (notes.masked)
+    messages.push(
+      `${notes.masked} sensitive field(s) were replaced with bullets. Their values were not copied.`,
+    );
+  if (notes.placeholders)
+    messages.push(
+      `${notes.placeholders} embedded item(s) could not be read (cross-origin frames, plugins) and became labelled placeholders.`,
+    );
+  if (notes.unloadedImages)
+    messages.push(
+      `${notes.unloadedImages} image(s) were unavailable and became labelled placeholders.`,
+    );
+  if (notes.complexSvg)
+    messages.push(`${notes.complexSvg} complex SVG(s) were drawn as images.`);
+  return messages;
+}
+
+/** Text-level corrections after the converter built a TEXT layer. */
+function shapeText(
+  node: Layer,
+  css: CSSStyleDeclaration,
+  element: Element,
+  text?: Node,
+) {
+  if (node.type !== "TEXT" || !node.size) return;
+  const clamp = Number.parseInt(css.getPropertyValue("-webkit-line-clamp"), 10);
+  const clamped =
+    Number.isFinite(clamp) && clamp > 0 && css.overflowY !== "visible";
+  const ellipsis =
+    css.textOverflow === "ellipsis" &&
+    css.overflowX !== "visible" &&
+    css.whiteSpace.startsWith("no");
+  const normal = css.lineHeight === "normal";
+  if (!normal && !clamped && !ellipsis) return;
+  // The browser's own line count, from where its line boxes sit.
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(text ?? element);
+  const tops = new Set<number>();
+  for (const rect of range.getClientRects())
+    if (rect.width > 0) tops.add(Math.round(rect.top));
+  const lines = Math.max(1, tops.size);
+  const declared = Number.parseFloat(css.lineHeight);
+  const perLine = !normal && declared > 0 ? declared : node.size.y / lines;
+  // `line-height: normal` is the font's own spacing, not the converter's estimate.
+  if (normal) node.lineHeight = { value: perLine, units: "PIXELS" };
+  if (!(ellipsis || clamped)) return;
+  // Fit the layer to its container so Figma truncates where the browser did.
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  const available =
+    element.clientWidth - px(css.paddingLeft) - px(css.paddingRight);
+  if (available > 0 && node.size.x > available) node.size.x = available;
+  if (clamped && lines > clamp) node.size.y = perLine * clamp;
+  Object.assign(node, {
+    textTruncation: "ENDING",
+    ...(clamped ? { maxLines: clamp } : {}),
+  });
+}
+
+/**
+ * Lays out every synthetic text item, then registers it as an embedded region
+ * so the converter turns it into an editable text layer inside its host.
+ */
+function materialize(
+  analysis: Analysis,
+  holder: Holder,
+  warn: (message: string) => void,
+) {
+  const pending = analysis.specs.map((spec) => ({
+    spec,
+    element: holder.add(spec.host.ownerDocument, spec),
+  }));
+  // One layout pass: all elements are inserted before any is measured.
+  const measured = pending.map(({ spec, element }) => ({
+    spec,
+    element,
+    rect: element.getBoundingClientRect(),
+    host: spec.host.getBoundingClientRect(),
+  }));
+  for (const { spec, element, rect, host } of measured) {
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const size = { width: rect.width, height: rect.height };
+    const position = spec.place(size, host);
+    if (![position.x, position.y].every(Number.isFinite)) {
+      warn("Some generated text could not be positioned.");
+      continue;
+    }
+    analysis.visited.add(element);
+    analysis.frames.add(spec.host);
+    analysis.embedded.push({
+      element,
+      host: spec.host,
+      owner: spec.scope,
+      width: Math.ceil(rect.width),
+      height: Math.ceil(rect.height),
+      x: position.x,
+      y: position.y,
+      name: spec.name,
+      synthetic: spec.id,
+    });
+    const box = spec.box;
+    if (box) {
+      const width = box.width ?? size.width + box.left + box.right;
+      const height = box.height ?? size.height + box.top + box.bottom;
+      const fill = box.fill ? solidPaint(box.fill) : undefined;
+      const stroke = box.stroke ? solidPaint(box.stroke) : undefined;
+      const layer: Decoration = {
+        name: spec.id,
+        size: { x: width, y: height },
+        transform: {
+          m00: 1,
+          m01: 0,
+          m02: position.x - box.left,
+          m10: 0,
+          m11: 1,
+          m12: position.y - box.top,
+        },
+        opacity: box.opacity,
+        fillPaints: fill ? [fill] : [],
+        strokePaints: stroke ? [stroke] : [],
+        strokeWeight: box.strokeWeight,
+        cornerRadius: Math.min(box.radius, width / 2, height / 2),
+        effects: [],
+        behind: false,
+      };
+      const list = analysis.decorations.get(spec.host) ?? [];
+      list.push(layer);
+      analysis.decorations.set(spec.host, list);
     }
   }
 }

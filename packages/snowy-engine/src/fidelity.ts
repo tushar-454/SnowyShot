@@ -10,7 +10,7 @@ type Blur = Extract<
   }
 >;
 
-function solidPaint(value: string): Paint | undefined {
+export function solidPaint(value: string): Paint | undefined {
   // Chromium serializes legacy sRGB colors to rgb()/rgba().
   const match =
     /^rgba?\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?), (\d+(?:\.\d+)?)(?:, ([\d.]+))?\)$/.exec(
@@ -29,7 +29,7 @@ function solidPaint(value: string): Paint | undefined {
   };
 }
 
-const hasColor = (value: string) =>
+export const hasColor = (value: string) =>
   value !== "transparent" &&
   !/^rgba\([^,]+, [^,]+, [^,]+, 0(?:\.0+)?\)$/.test(value);
 
@@ -61,7 +61,7 @@ export function pageCanvas(root: Element) {
   };
 }
 
-const filters = (value: string) => {
+export const filters = (value: string) => {
   // Read whole top-level functions so a URL or a nested argument cannot
   // masquerade as a blur.
   const tokens: string[] = [];
@@ -88,7 +88,19 @@ const filters = (value: string) => {
   return tokens;
 };
 
-const blurPattern = /^blur\((\d+(?:\.\d+)?)px\)$/;
+/** Number of comma separated layers in a `background-image` value. */
+export function layerCount(value: string) {
+  let depth = 0;
+  let count = 1;
+  for (const char of value) {
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (char === "," && depth === 0) count++;
+  }
+  return count;
+}
+
+export const blurPattern = /^blur\((\d+(?:\.\d+)?)px\)$/;
 export function readBlur(
   css: CSSStyleDeclaration,
   warn: (message: string) => void,
@@ -118,7 +130,7 @@ export function readBlur(
   return effects;
 }
 
-const length = (value: string, basis?: number) => {
+export const length = (value: string, basis?: number) => {
   const match = /^(-?\d+(?:\.\d+)?)(px|%)$/.exec(value);
   if (!match) return;
   if (match[2] === "px") return Number(match[1]);
@@ -133,7 +145,7 @@ function offset(start: string, end: string, basis: number, size: number) {
   if (last !== undefined) return basis - last - size;
 }
 
-type Decoration = Pick<
+export type Decoration = Pick<
   FrameLayer,
   | "name"
   | "size"
@@ -153,8 +165,9 @@ export function decoration(
   host: CSSStyleDeclaration,
   pseudo: "::before" | "::after",
   warn: (message: string) => void,
+  computed: CSSStyleDeclaration = getComputedStyle(element, pseudo),
 ): Decoration | undefined {
-  const css = getComputedStyle(element, pseudo);
+  const css = computed;
   if (
     ["none", "normal"].includes(css.content) ||
     css.display === "none" ||

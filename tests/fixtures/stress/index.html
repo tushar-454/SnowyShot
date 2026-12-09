@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SnowyShot stress page</title>
+    <link rel="stylesheet" href="stress.css" />
+    <script defer src="stress.js"></script>
+  </head>
+  <body>
+    <!-- Local SVG sprite (display:none container, referenced with <use>). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-star" viewBox="0 0 24 24">
+          <path
+            d="M12 2l3 6.5 7 .9-5.2 4.8 1.4 7L12 17.8 5.8 21.2l1.4-7L2 9.4l7-.9z"
+            fill="currentColor"
+          />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path
+            d="M4 12l5 5L20 6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <linearGradient id="g-sprite" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f43f5e" />
+          <stop offset="1" stop-color="#6366f1" />
+        </linearGradient>
+        <mask id="m-sprite">
+          <rect width="48" height="48" fill="white" />
+          <circle cx="24" cy="24" r="10" fill="black" />
+        </mask>
+        <clipPath id="c-sprite"><circle cx="24" cy="24" r="20" /></clipPath>
+      </defs>
+    </svg>
+
+    <header id="s-header" class="site-header">
+      <strong class="brand">Stress<span>Shot</span></strong>
+      <nav aria-label="Primary">
+        <a href="#s-flex">Flex</a>
+        <a href="#s-grid" class="current">Grid</a>
+        <a href="#s-forms">Forms</a>
+        <a href="#s-type" class="disabled-link">Type</a>
+      </nav>
+      <button class="cta" type="button">Get started</button>
+    </header>
+    <div id="fixed-badge" class="fixed-badge">Fixed badge</div>
+
+    <main class="page">
+      <h1 id="title" class="page-title">Capture stress page</h1>
+      <p class="lede">
+        Every section exercises a conversion category.
+        <a href="#s-type">Linked text</a> sits inside this paragraph with
+        <em>emphasis</em>, <strong>strong text</strong> and
+        <code>inline code</code>.
+      </p>
+
+      <!-- 1. FLEX -->
+      <section id="s-flex" class="block">
+        <h2>Nested flex</h2>
+        <div class="flex-row" id="flex-main">
+          <div class="flex-col card-a">
+            <h3>Column A</h3>
+            <p>Grows to fill</p>
+            <div class="flex-row inner-gap">
+              <span class="chip">one</span><span class="chip">two</span
+              ><span class="chip">three</span>
+            </div>
+          </div>
+          <div class="flex-col card-b">
+            <h3>Column B</h3>
+            <div class="flex-wrap" id="flex-wrap">
+              <i class="tile"></i><i class="tile"></i><i class="tile"></i
+              ><i class="tile"></i><i class="tile"></i><i class="tile"></i
+              ><i class="tile"></i><i class="tile"></i>
+            </div>
+          </div>
+          <div class="flex-reverse" id="flex-reverse">
+            <span>first</span><span>second</span><span>third</span>
+          </div>
+          <div class="flex-center" id="flex-center"><b>Centered</b></div>
+          <div class="flex-between" id="flex-between">
+            <span>left</span><span>middle</span><span>right</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. GRID -->
+      <section id="s-grid" class="block">
+        <h2>Grid</h2>
+        <div class="grid-areas" id="grid-areas">
+          <div class="ga-h">Header</div>
+          <div class="ga-s">Sidebar</div>
+          <div class="ga-m">Main area with some longer text wrapping over lines</div>
+          <div class="ga-f">Footer</div>
+        </div>
+        <div class="grid-auto" id="grid-auto">
+          <div>1</div>
+          <div>2</div>
+          <div>3</div>
+          <div>4</div>
+          <div>5</div>
+          <div>6</div>
+          <div>7</div>
+        </div>
+        <div class="grid-sub" id="grid-sub">
+          <div class="sub-item"><span>Sub A</span><span>sub a2</span></div>
+          <div class="sub-item"><span>Sub B</span><span>sub b2</span></div>
+          <div class="sub-item"><span>Sub C</span><span>sub c2</span></div>
+        </div>
+        <div class="grid-span" id="grid-span">
+          <div class="wide">span 2 cols</div>
+          <div>b</div>
+          <div class="tall">tall</div>
+          <div>d</div>
+          <div>e</div>
+        </div>
+      </section>
+
+      <!-- 3. POSITIONING -->
+      <section id="s-position" class="block">
+        <h2>Positioning</h2>
+        <div class="pos-stage" id="pos-stage">
+          <div class="pos-static">static</div>
+          <div class="pos-rel">relative</div>
+          <div class="pos-abs a1">abs 1</div>
+          <div class="pos-abs a2">abs 2 (z 3)</div>
+          <div class="pos-abs a3">abs 3 (z -1)</div>
+          <div class="pos-abs a4">bottom right</div>
+          <div class="pos-sticky-wrap" id="sticky-wrap">
+            <div class="sticky-item" id="sticky-item">sticky</div>
+            <p>Sticky container content</p>
+            <p>Another line</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. TRANSFORMS -->
+      <section id="s-transform" class="block">
+        <h2>Transforms</h2>
+        <div class="tf-row" id="tf-row">
+          <div class="tf rot">rotate 12</div>
+          <div class="tf scl">scale 1.2</div>
+          <div class="tf skw">skew</div>
+          <div class="tf trn">translate</div>
+          <div class="tf org">origin</div>
+          <div class="tf nested">
+            <span class="tf-inner">child of rotated</span>
+            <span class="tf-inner">second child</span>
+          </div>
+          <div class="tf flipx">flip X</div>
+        </div>
+      </section>
+
+      <!-- 5. OVERFLOW -->
+      <section id="s-overflow" class="block">
+        <h2>Clip, overflow, scroll</h2>
+        <div class="ov-row" id="ov-row">
+          <div class="ov-hidden" id="ov-hidden">
+            <div class="ov-big">Clipped by rounded overflow hidden parent</div>
+          </div>
+          <div class="ov-scroll" id="ov-scroll">
+            <div class="ov-tall">
+              <p>Scroll line 1</p>
+              <p>Scroll line 2</p>
+              <p>Scroll line 3 (partly visible)</p>
+              <p>Scroll line 4</p>
+              <p>Scroll line 5</p>
+              <p>Scroll line 6</p>
+            </div>
+          </div>
+          <div class="ov-clip-circle" id="ov-clip-circle">circle clip</div>
+          <div class="ov-clip-poly" id="ov-clip-poly">polygon clip</div>
+          <p class="ellipsis" id="ellipsis">
+            This sentence is intentionally too long to fit in one line so it
+            ends with an ellipsis
+          </p>
+          <p class="clamp" id="clamp">
+            This paragraph is clamped to two lines. It has plenty of text so it
+            overflows the second line and the browser hides the rest of the
+            sentences that would otherwise appear below, truncating with an
+            ellipsis at the end of the second line.
+          </p>
+        </div>
+      </section>
+
+      <!-- 6. BACKGROUNDS -->
+      <section id="s-bg" class="block">
+        <h2>Gradients and backgrounds</h2>
+        <div class="bg-row" id="bg-row">
+          <div class="bg g-linear">linear</div>
+          <div class="bg g-radial">radial</div>
+          <div class="bg g-conic">conic</div>
+          <div class="bg g-multi">multi</div>
+          <div class="bg g-repeat">repeating</div>
+          <div class="bg bg-tile">tile repeat</div>
+          <div class="bg bg-cover">cover</div>
+          <div class="bg bg-contain">contain</div>
+          <div class="bg bg-pos">pos 100% 100%</div>
+          <div class="bg bg-layers">layers</div>
+          <div class="bg bg-clip-text"><span>Gradient text</span></div>
+          <div class="bg bg-alpha">alpha</div>
+        </div>
+      </section>
+
+      <!-- 7. BORDERS -->
+      <section id="s-border" class="block">
+        <h2>Borders and outlines</h2>
+        <div class="bd-row" id="bd-row">
+          <div class="bd bd-sides">per-side colours</div>
+          <div class="bd bd-widths">per-side widths</div>
+          <div class="bd bd-radius">corner radii</div>
+          <div class="bd bd-pill">pill</div>
+          <div class="bd bd-circle">circle</div>
+          <div class="bd bd-dashed">dashed</div>
+          <div class="bd bd-dotted">dotted</div>
+          <div class="bd bd-double">double</div>
+          <div class="bd bd-outline">outline</div>
+          <div class="bd bd-image">image border</div>
+          <div class="bd bd-grad-border">gradient border</div>
+          <div class="bd bd-inset-border">groove</div>
+        </div>
+      </section>
+
+      <!-- 8. SHADOWS / EFFECTS -->
+      <section id="s-effects" class="block">
+        <h2>Shadows, opacity, blend, filters, masks</h2>
+        <div class="fx-row" id="fx-row">
+          <div class="fx sh-drop">drop</div>
+          <div class="fx sh-multi">multi</div>
+          <div class="fx sh-inset">inset</div>
+          <div class="fx sh-spread">spread ring</div>
+          <div class="fx op-half">opacity .5</div>
+          <div class="fx op-nest"><span>nested .5 x .5</span></div>
+          <div class="fx blend-multiply"><b>multiply</b></div>
+          <div class="fx blend-screen"><b>screen</b></div>
+          <div class="fx fl-blur">blur 3</div>
+          <div class="fx fl-gray">grayscale</div>
+          <div class="fx fl-multi">hue + contrast</div>
+          <div class="fx fl-dropshadow">drop-shadow</div>
+          <div class="fx backdrop"><span>backdrop</span></div>
+          <div class="fx mask-grad">mask gradient</div>
+          <div class="fx mask-svg">mask svg</div>
+          <p class="text-shadow">Text shadow heading</p>
+        </div>
+      </section>
+
+      <!-- 9. PSEUDO -->
+      <section id="s-pseudo" class="block">
+        <h2>Pseudo-elements and counters</h2>
+        <div class="ps-row" id="ps-row">
+          <p class="ps-before">Before text</p>
+          <p class="ps-after">After text</p>
+          <p class="ps-attr" data-tip="tip!">Attr content</p>
+          <p class="ps-icon">Icon-style glyph</p>
+          <q class="ps-quote">Quoted text</q>
+          <ol class="ps-counter" id="ps-counter">
+            <li>First counter item</li>
+            <li>Second counter item</li>
+            <li>Third counter item</li>
+          </ol>
+          <ul class="ps-marker" id="ps-marker">
+            <li>Coloured marker one</li>
+            <li>Coloured marker two</li>
+          </ul>
+          <div class="ps-deco" id="ps-deco">decorated box</div>
+          <div class="ps-block" id="ps-block">block pseudo</div>
+          <a class="ps-badge" href="#s-pseudo">Notifications</a>
+          <p class="ps-first-letter">Drop cap first letter paragraph.</p>
+          <div class="ps-image" id="ps-image">pseudo image</div>
+        </div>
+      </section>
+
+      <!-- 10. LISTS -->
+      <section id="s-lists" class="block">
+        <h2>Lists and tables</h2>
+        <div class="ls-row" id="ls-row">
+          <ul id="ul-1">
+            <li>Disc item</li>
+            <li>
+              Nested parent
+              <ul>
+                <li>Circle child</li>
+                <li>Another child</li>
+              </ul>
+            </li>
+          </ul>
+          <ol id="ol-1" reversed start="5">
+            <li>Reversed five</li>
+            <li>Reversed four</li>
+          </ol>
+          <ul class="inside" id="ul-inside">
+            <li>Inside marker</li>
+            <li>Square type</li>
+          </ul>
+          <dl id="dl-1">
+            <dt>Term</dt>
+            <dd>Definition one</dd>
+            <dt>Term two</dt>
+            <dd>Definition two</dd>
+          </dl>
+          <table id="table-1">
+            <caption>
+              Quarterly table
+            </caption>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Qty</th>
+                <th>Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Widget</td>
+                <td class="num">4</td>
+                <td class="num">$12.00</td>
+              </tr>
+              <tr>
+                <td colspan="2">Spans two columns</td>
+                <td class="num">$8.00</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2">Total</td>
+                <td class="num">$20.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- 11. FORMS -->
+      <section id="s-forms" class="block">
+        <h2>Forms</h2>
+        <form class="form" id="form-1" onsubmit="return false">
+          <label>Text <input id="f-text" type="text" value="Typed value" /></label>
+          <label
+            >Placeholder
+            <input id="f-ph" type="text" placeholder="Placeholder only"
+          /></label>
+          <label
+            >Password
+            <input id="f-pass" type="password" value="hunter2-secret"
+          /></label>
+          <label
+            >Card
+            <input
+              id="f-cc"
+              type="text"
+              autocomplete="cc-number"
+              value="4111111111111111"
+          /></label>
+          <label
+            >One time
+            <input
+              id="f-otp"
+              type="text"
+              autocomplete="one-time-code"
+              value="987654"
+          /></label>
+          <input id="f-hidden" type="hidden" value="hidden-secret" />
+          <label
+            >Email
+            <input id="f-email" type="email" value="user@example.test"
+          /></label>
+          <label
+            >Search <input id="f-search" type="search" value="query"
+          /></label>
+          <label
+            >Number <input id="f-number" type="number" value="42" min="0"
+          /></label>
+          <label
+            >Date <input id="f-date" type="date" value="2026-03-14"
+          /></label>
+          <label
+            >Time <input id="f-time" type="time" value="09:30"
+          /></label>
+          <label
+            >Color <input id="f-color" type="color" value="#ff7a18"
+          /></label>
+          <label
+            >File <input id="f-file" type="file"
+          /></label>
+          <label
+            >Range <input id="f-range" type="range" min="0" max="10" value="7"
+          /></label>
+          <label class="check"
+            ><input id="f-check-on" type="checkbox" checked /> Checked box</label
+          >
+          <label class="check"
+            ><input id="f-check-off" type="checkbox" /> Unchecked box</label
+          >
+          <label class="check"
+            ><input id="f-radio-on" type="radio" name="r" checked /> Radio
+            on</label
+          >
+          <label class="check"
+            ><input id="f-radio-off" type="radio" name="r" /> Radio off</label
+          >
+          <label
+            >Select
+            <select id="f-select">
+              <option>Alpha</option>
+              <option selected>Bravo selected</option>
+              <option>Charlie</option>
+            </select></label
+          >
+          <label
+            >Multi
+            <select id="f-multi" multiple size="3">
+              <option>One</option>
+              <option selected>Two selected</option>
+              <option>Three</option>
+            </select></label
+          >
+          <label
+            >Textarea
+            <textarea id="f-area" rows="3">Line one
+Line two of textarea</textarea
+            ></label
+          >
+          <label
+            >Disabled
+            <input id="f-disabled" type="text" value="Disabled value" disabled
+          /></label>
+          <label
+            >Readonly
+            <input id="f-readonly" type="text" value="Readonly value" readonly
+          /></label>
+          <label
+            >Focused
+            <input id="f-focus" type="text" value="Focused field"
+          /></label>
+          <div
+            id="f-editable"
+            class="editable"
+            contenteditable="true"
+            role="textbox"
+          >
+            Editable region content
+          </div>
+          <div class="buttons" id="buttons">
+            <button type="button" id="b-primary" class="btn primary">Primary</button>
+            <button type="button" id="b-secondary" class="btn">Secondary</button>
+            <button type="button" id="b-disabled" class="btn" disabled>
+              Disabled
+            </button>
+            <button type="button" id="b-icon" class="btn icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <use href="#i-check" />
+              </svg>
+              With icon
+            </button>
+            <input type="submit" id="b-submit" value="Submit input" />
+            <input type="button" id="b-input-btn" value="Input button" />
+            <a href="#s-forms" class="btn link-btn" id="b-link">Link button</a>
+            <progress id="f-progress" value="60" max="100"></progress>
+            <meter id="f-meter" value="0.6"></meter>
+          </div>
+        </form>
+      </section>
+
+      <!-- 12. TYPOGRAPHY -->
+      <section id="s-type" class="block">
+        <h2>Typography</h2>
+        <div class="ty" id="ty">
+          <h1 class="t-tight">Tight heading line-height 1</h1>
+          <h2 class="t-loose">Loose heading with letter spacing</h2>
+          <h3 class="t-caps">uppercase transformed text</h3>
+          <p class="t-weights">
+            <span style="font-weight: 100">Thin</span>
+            <span style="font-weight: 300">Light</span>
+            <span style="font-weight: 400">Regular</span>
+            <span style="font-weight: 500">Medium</span>
+            <span style="font-weight: 600">Semi</span>
+            <span style="font-weight: 700">Bold</span>
+            <span style="font-weight: 900">Black</span>
+            <span style="font-style: italic">Italic</span>
+          </p>
+          <p class="t-word">Word spacing and letter spacing mixed text sample</p>
+          <p class="t-justify">
+            Justified paragraph text that has to wrap across several lines so
+            that the justification becomes visible in the output and the
+            conversion must cope with it correctly.
+          </p>
+          <p class="t-center">Centered text line</p>
+          <p class="t-right">Right aligned text line</p>
+          <p class="t-indent">
+            Indented first line paragraph with enough words to wrap onto at
+            least two lines in this narrow column.
+          </p>
+          <pre class="t-pre">preformatted   spacing
+  keeps    indentation
+    and newlines</pre>
+          <p class="t-nowrap">nowrap text that stays on one single line forever</p>
+          <p class="t-br">Line one<br />Line two after br<br />Line three</p>
+          <p class="t-wbr">Super<wbr />cali<wbr />fragilistic<wbr />expialidocious</p>
+          <p class="t-bn" lang="bn">বাংলা ভাষা: আমি বাংলায় গান গাই। ১২৩৪৫</p>
+          <p class="t-font" lang="bn">বাংলা Stress font Noto: আমার সোনার বাংলা</p>
+          <p class="t-emoji">Emoji 😀 🚀 ✅ mixed with text</p>
+          <p class="t-rtl" dir="rtl" lang="ar">مرحبا بالعالم هذا نص عربي</p>
+          <p class="t-rtl2" dir="rtl" lang="he">שלום עולם בדיקה</p>
+          <p class="t-vertical">Vertical writing</p>
+          <p class="t-deco">
+            <span class="u">underline</span>
+            <span class="s">strike</span>
+            <span class="o">overline</span>
+            <span class="w">wavy red</span>
+            <span class="d">dotted</span>
+          </p>
+          <p class="t-inline">
+            H<sub>2</sub>O and E=mc<sup>2</sup>, <small>small</small>,
+            <mark>marked</mark>, <kbd>Ctrl</kbd>, <abbr title="x">abbr</abbr>,
+            <del>deleted</del>, <ins>inserted</ins>, <s>struck</s>,
+            <cite>cited</cite>
+          </p>
+          <blockquote class="t-quote">
+            A blockquote with a left border.
+            <footer>Someone</footer>
+          </blockquote>
+          <hr />
+          <p class="t-clip">Clipped gradient text via background-clip</p>
+          <p class="t-nbsp">Non&nbsp;breaking&nbsp;spaces&#8203;and zero width</p>
+        </div>
+      </section>
+
+      <!-- 13. IMAGES -->
+      <section id="s-images" class="block">
+        <h2>Images</h2>
+        <div class="im-row" id="im-row">
+          <img id="im-plain" src="img/photo.png" width="160" height="100" alt="Plain photo" />
+          <img id="im-cover" class="cover" src="img/photo.png" alt="Cover" />
+          <img id="im-contain" class="contain" src="img/photo.png" alt="Contain" />
+          <img id="im-pos" class="pos" src="img/photo.png" alt="Object position" />
+          <img id="im-none" class="none" src="img/photo.png" alt="Object none" />
+          <img id="im-round" class="round" src="img/avatar.png" alt="Rounded avatar" />
+          <img id="im-svg" src="logo.svg" width="96" height="48" alt="SVG image" />
+          <picture id="im-picture">
+            <source media="(min-width: 3000px)" srcset="img/hero-wide.png" />
+            <img
+              id="im-picture-img"
+              src="img/hero-1x.png"
+              srcset="img/hero-1x.png 1x, img/hero-2x.png 2x"
+              width="160"
+              height="40"
+              alt="Responsive hero"
+            />
+          </picture>
+          <img
+            id="im-srcset-w"
+            src="img/hero-1x.png"
+            srcset="img/hero-1x.png 320w, img/hero-2x.png 640w"
+            sizes="160px"
+            width="160"
+            height="40"
+            alt="Width descriptor"
+          />
+          <img id="im-broken" src="img/missing.png" width="120" height="40" alt="Missing image alt text" />
+          <img
+            id="im-datasrc"
+            data-src="img/lazy-3.png"
+            width="120"
+            height="72"
+            alt="data-src lazy"
+          />
+          <img id="im-shadow" class="shadowed" src="img/photo.png" width="120" height="75" alt="Shadowed" />
+          <figure id="fig-1">
+            <img src="img/avatar.png" width="48" height="48" alt="" />
+            <figcaption>Figure caption</figcaption>
+          </figure>
+          <a href="#s-images" id="im-link"
+            ><img src="img/avatar.png" width="32" height="32" alt="Linked" />Linked image</a
+          >
+          <div class="im-bg-inline" id="im-bg-inline"></div>
+        </div>
+        <div class="lazy-spacer" id="lazy-spacer">Scroll spacer before lazy images</div>
+        <div class="lazy-row" id="lazy-row">
+          <img id="lazy-1" loading="lazy" src="img/lazy-1.png" width="200" height="120" alt="Lazy one" />
+          <img id="lazy-2" loading="lazy" src="img/lazy-2.png" width="200" height="120" alt="Lazy two" />
+        </div>
+      </section>
+
+      <!-- 14. SVG -->
+      <section id="s-svg" class="block">
+        <h2>Inline SVG</h2>
+        <div class="sv-row" id="sv-row">
+          <svg id="sv-path" viewBox="0 0 24 24" width="32" height="32" class="icon-blue">
+            <path d="M12 2l3 6.5 7 .9-5.2 4.8 1.4 7L12 17.8 5.8 21.2l1.4-7L2 9.4l7-.9z" fill="currentColor" />
+          </svg>
+          <svg id="sv-use" width="32" height="32" class="icon-green"><use href="#i-star" /></svg>
+          <svg id="sv-use-check" width="32" height="32" class="icon-red"><use href="#i-check" /></svg>
+          <svg id="sv-grad" viewBox="0 0 48 48" width="48" height="48">
+            <circle cx="24" cy="24" r="22" fill="url(#g-sprite)" />
+          </svg>
+          <svg id="sv-mask" viewBox="0 0 48 48" width="48" height="48">
+            <rect width="48" height="48" rx="8" fill="#0ea5e9" mask="url(#m-sprite)" />
+          </svg>
+          <svg id="sv-clip" viewBox="0 0 48 48" width="48" height="48">
+            <rect width="48" height="48" fill="#22c55e" clip-path="url(#c-sprite)" />
+          </svg>
+          <svg id="sv-shapes" viewBox="0 0 120 40" width="120" height="40">
+            <rect x="2" y="2" width="30" height="30" rx="4" fill="#f59e0b" />
+            <circle cx="50" cy="17" r="14" fill="none" stroke="#8b5cf6" stroke-width="3" />
+            <ellipse cx="82" cy="17" rx="14" ry="9" fill="#ec4899" />
+            <line x1="100" y1="4" x2="118" y2="30" stroke="#111" stroke-width="3" stroke-dasharray="4 3" />
+            <polyline points="2,38 20,30 40,38" fill="none" stroke="#0f766e" stroke-width="2" />
+            <polygon points="60,38 70,30 80,38" fill="#be123c" />
+          </svg>
+          <svg id="sv-groups" viewBox="0 0 60 60" width="60" height="60">
+            <g transform="translate(30 30) rotate(30)" opacity="0.8">
+              <rect x="-15" y="-15" width="30" height="30" fill="#2563eb" />
+            </g>
+          </svg>
+          <svg id="sv-text" viewBox="0 0 120 30" width="120" height="30">
+            <text x="4" y="22" font-size="18" fill="#111827">SVG text</text>
+          </svg>
+          <svg id="sv-fe" viewBox="0 0 80 40" width="80" height="40">
+            <foreignObject x="0" y="0" width="80" height="40">
+              <div xmlns="http://www.w3.org/1999/xhtml" style="font: 12px sans-serif; color: #7c3aed">foreign obj</div>
+            </foreignObject>
+          </svg>
+          <svg id="sv-hidden-size" viewBox="0 0 10 10" class="svg-auto"><circle cx="5" cy="5" r="5" fill="#ef4444" /></svg>
+          <img id="sv-bg" class="svg-bg" alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' fill='%2314b8a6'/%3E%3C/svg%3E" />
+        </div>
+      </section>
+
+      <!-- 15. MEDIA -->
+      <section id="s-media" class="block">
+        <h2>Canvas, video, object</h2>
+        <div class="md-row" id="md-row">
+          <canvas id="md-canvas" width="160" height="90"></canvas>
+          <canvas id="md-canvas-hidpi" width="320" height="180" style="width: 160px; height: 90px"></canvas>
+          <video id="md-video" width="160" height="90" poster="img/poster.png" controls preload="none"></video>
+          <object id="md-object" data="logo.svg" type="image/svg+xml" width="96" height="48"></object>
+          <embed id="md-embed" src="logo.svg" type="image/svg+xml" width="96" height="48" />
+        </div>
+      </section>
+
+      <!-- 16. SHADOW DOM + IFRAMES -->
+      <section id="s-embed" class="block">
+        <h2>Shadow DOM and iframes</h2>
+        <div class="em-row" id="em-row">
+          <stress-card id="shadow-open" data-title="Open shadow"></stress-card>
+          <div id="shadow-closed-host" class="closed-host"></div>
+          <iframe id="frame-same" class="frame" src="frame.html" title="Same origin frame"></iframe>
+          <iframe
+            id="frame-sandboxed"
+            class="frame"
+            sandbox=""
+            title="Sandboxed frame"
+            srcdoc="<!doctype html><body style='margin:0;font:14px sans-serif;background:#fde68a'><p style='margin:12px'>Sandboxed srcdoc content</p></body>"
+          ></iframe>
+          <iframe
+            id="frame-data"
+            class="frame"
+            title="Data URL frame"
+            src="data:text/html;charset=utf-8,%3C!doctype%20html%3E%3Cbody%20style%3D%22margin%3A0%3Bbackground%3A%23bfdbfe%3Bfont%3A14px%20sans-serif%22%3E%3Cp%20style%3D%22margin%3A12px%22%3EData%20URL%20frame%3C%2Fp%3E"
+          ></iframe>
+          <iframe
+            id="frame-cross"
+            class="frame"
+            title="Cross-origin frame"
+          ></iframe>
+          <iframe
+            id="frame-blank"
+            class="frame"
+            title="Empty frame"
+            src="about:blank"
+          ></iframe>
+        </div>
+      </section>
+
+      <!-- 17. DETAILS / DIALOG / CONTENTS -->
+      <section id="s-misc" class="block">
+        <h2>Details, dialog, contents, hidden content</h2>
+        <div class="ms-row" id="ms-row">
+          <details id="det-open" open>
+            <summary>Open details summary</summary>
+            <p>Details body content</p>
+          </details>
+          <details id="det-closed">
+            <summary>Closed details summary</summary>
+            <p>Hidden body</p>
+          </details>
+          <dialog id="dlg" open>
+            <p>Non-modal dialog</p>
+            <button type="button">OK</button>
+          </dialog>
+          <div class="contents-wrap" id="contents-wrap">
+            <div class="contents"><span class="cw">contents A</span><span class="cw">contents B</span></div>
+          </div>
+          <div class="reveal" id="reveal-0" data-reveal>Opacity zero reveal content</div>
+          <div class="vis-hidden" id="vis-parent">
+            <span class="vis-child" id="vis-child">Visible child of hidden parent</span>
+            <span id="vis-hidden-text">Hidden text</span>
+          </div>
+          <div hidden id="hidden-attr">hidden attribute</div>
+          <div class="display-none" id="display-none">display none</div>
+          <div class="zero-box" id="zero-box"></div>
+          <div class="sr-only" id="sr-only">Screen reader only text</div>
+          <div class="offscreen" id="offscreen">Offscreen left</div>
+          <div id="anim-box" class="anim">Paused animation</div>
+          <div class="empty-wrapper" id="empty-wrapper"><div></div></div>
+          <p class="dir-wrap" id="spaces">   Leading and   collapsing   whitespace   </p>
+          <div class="textnode-mix" id="textnode-mix">
+            Text before <b>bold</b> middle text <i>italic</i> after
+            <span class="chip">chip</span> trailing
+          </div>
+        </div>
+      </section>
+
+      <!-- 18. DEEP / WIDE -->
+      <section id="s-scale" class="block">
+        <h2>Deep and wide</h2>
+        <div id="deep-host" class="deep-host"></div>
+        <ul id="wide-list" class="wide-list"></ul>
+      </section>
+    </main>
+    <footer class="site-footer" id="footer">
+      <p>Footer content &copy; Stress page</p>
+    </footer>
+  </body>
+</html>

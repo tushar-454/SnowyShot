@@ -15,8 +15,12 @@
       "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs", "vite*.ts"]
     },
     ".": {
-      "entry": ["tests/figma-plugin/**/*.{ts,tsx}"]
+      "entry": [
+        "tests/figma-plugin/**/*.{ts,tsx}",
+        "tests/browser/harness/vite.config.ts"
+      ]
     }
   },
-  "ignoreDependencies": ["@figma/plugin-typings"]
+  "ignoreDependencies": ["@figma/plugin-typings"],
+  "ignoreBinaries": ["vite"]
 }

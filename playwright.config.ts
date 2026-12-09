@@ -11,5 +11,6 @@ export default defineConfig({
     { name: "offline", testMatch: "offline.spec.ts" },
     { name: "visual", testMatch: "visual.spec.ts" },
     { name: "benchmark", testMatch: "benchmark.spec.ts" },
+    { name: "fidelity", testMatch: "fidelity.spec.ts" },
   ],
 });

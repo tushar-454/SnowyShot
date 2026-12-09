@@ -15,6 +15,15 @@ Set **SNOWY_HEADED=1** to run against the browser’s desktop window. Brave’s 
 
 The offline suite loads local CSS, JavaScript, PNG, SVG and Bangla fonts with HTTP(S) requests blocked. It reads back native Kiwi data and clipboard HTML and checks archive round-tripping. Pixelmatch measures viewport screenshot fidelity only. See [Implementation](IMPLEMENTATION.md) for observed measurements.
 
+## Engine fidelity and coverage
+
+The **fidelity** Playwright project bundles the real engine for a page and converts a deterministic stress page (`tests/fixtures/stress/`) in Chromium without the extension toolbar. It decodes the Kiwi bytes and asserts the coverage audit (99% floor, 100% measured), layout boxes within 2 px, text, fonts, image fills, vectors, auto layout against absolute layout, effects, masked sensitive fields, pseudo text, hidden content, shadow DOM and iframes, and a 10,000-element page.
+
+    SNOWY_BROWSER=/usr/bin/google-chrome pnpm exec playwright test --project fidelity
+    SNOWY_DUMP=/tmp/stress.json pnpm exec playwright test --project fidelity
+
+`SNOWY_DUMP` writes the scene, audit report and decoded nodes for inspection. Pure helpers (masking, generated content, colour and filter parsing, coverage report, geometry, trace paths) have Vitest tests in `tests/unit/engine-*.test.ts`. See [Engine audit](ENGINE_AUDIT.md) for the baseline and remaining issues. These tests check what the engine produced, not how Figma paints it.
+
 ## Actual Figma paste
 
 1. Load the unpacked build and enable file access. Open the bundled fixture and copy the full-page capture.
