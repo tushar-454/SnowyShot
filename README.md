@@ -9,7 +9,7 @@ Use Node.js 24 LTS and the pnpm version pinned in package.json.
     pnpm install
     pnpm build
 
-**Prebuilt zip:** download `snowyshot-<version>-chrome.zip` from the [latest release](https://github.com/tushar-454/SnowyShot/releases/latest), unzip it, then use **Load unpacked** on the unzipped folder (steps below). Releases are built by `.github/workflows/release-extension.yml` when a `v<version>` tag is pushed.
+**Prebuilt zip:** download `snowyshot-<version>-chrome.zip` from the [latest release](https://github.com/tushar-454/SnowyShot/releases/latest), unzip it, then use **Load unpacked** on the unzipped folder (steps below). Every push to `main` that passes CI publishes a new release (tagged `v<version>-build.<n>`) from the `release` job in `.github/workflows/ci.yml`, with the tested zip and a `SHA256SUMS.txt`.
 
 Open **Extensions** in Chrome (chrome://extensions) or Brave (brave://extensions). Enable **Developer mode**, choose **Load unpacked**, and select **apps/extension/.output/chrome-mv3**. Use **pnpm dev** for automatic rebuilding. Run **pnpm zip** to produce **apps/extension/.output/snowyshot-0.1.0-chrome.zip**.
 

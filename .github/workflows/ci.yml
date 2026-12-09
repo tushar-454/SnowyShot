@@ -45,3 +45,69 @@ jobs:
           path: apps/extension/.output/snowyshot-*-chrome.zip
           include-hidden-files: true
           if-no-files-found: error
+
+  # Publishes the zip that just passed validation as a GitHub Release, so
+  # anyone can download it from the Releases page. Runs only for pushes to main.
+  release:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the tag and release, and upload the assets
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: snowyshot-chromium
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          zip="$(find dist -name 'snowyshot-*-chrome.zip' -print -quit)"
+          test -n "$zip" || { echo "::error::No extension zip in the artifact"; exit 1; }
+          name="$(basename "$zip")"
+          version="${name#snowyshot-}"
+          version="${version%-chrome.zip}"
+          tag="v${version}-build.${BUILD}"
+
+          mkdir release
+          cp "$zip" release/
+          (cd release && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+          cat > notes.md <<NOTES
+          ## Install in a Chromium-based browser
+
+          Works in Chrome, Edge, Brave, Opera, Vivaldi, Arc and other Chromium browsers.
+
+          1. Download \`${name}\` below and unzip it into a folder.
+          2. Open \`chrome://extensions\` (\`edge://extensions\` in Edge, \`brave://extensions\` in Brave).
+          3. Turn on **Developer mode**.
+          4. Click **Load unpacked** and select the unzipped folder.
+
+          Keep the folder in place; the browser loads the extension from it.
+          To update, download the newer zip, replace the folder contents and click the reload icon on the extension card.
+
+          Verify the download with \`SHA256SUMS.txt\`: \`sha256sum -c SHA256SUMS.txt\`.
+
+          Built from commit ${SHA}.
+          NOTES
+
+          # A re-run of this job finds the release already there: refresh its files.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release/* --clobber
+          else
+            gh release create "$tag" release/* \
+              --target "$SHA" \
+              --title "SnowyShot ${version} (build ${BUILD})" \
+              --notes-file notes.md \
+              --generate-notes \
+              --latest
+          fi
