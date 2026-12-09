@@ -12,6 +12,12 @@ export default defineConfig({
       testMatch: ["extension.spec.ts", "lifecycle.spec.ts"],
     },
     { name: "offline", testMatch: "offline.spec.ts" },
+    {
+      name: "firefox",
+      testMatch: "firefox.spec.ts",
+      outputDir: "test-results/firefox",
+      timeout: 120_000,
+    },
     { name: "visual", testMatch: "visual.spec.ts" },
     { name: "benchmark", testMatch: "benchmark.spec.ts" },
     { name: "fidelity", testMatch: "fidelity.spec.ts" },

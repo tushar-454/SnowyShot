@@ -15,6 +15,15 @@ Set **SNOWY_HEADED=1** to run against the browser’s desktop window. Brave’s 
 
 The offline suite loads local CSS, JavaScript, PNG, SVG and Bangla fonts with HTTP(S) requests blocked. It reads back native Kiwi data and clipboard HTML and checks archive round-tripping. Pixelmatch measures viewport screenshot fidelity only. See [Implementation](IMPLEMENTATION.md) for observed measurements.
 
+## Firefox extension package
+
+Install desktop Firefox 153 or later and run these commands. Set `SNOWY_FIREFOX` to select a Firefox executable, or `SNOWY_FIREFOX_ZIP` to select a specific package.
+
+    pnpm zip:firefox
+    pnpm test:firefox
+
+The tests temporarily install the release ZIP in stock Firefox through WebDriver BiDi in a disposable profile. Test-only browser automation invokes the real toolbar action, exercises local file access and the folder picker, reads Firefox’s clipboard, and checks screenshot geometry and masking. BiDi supplies local files with directory-relative paths for the picker test. OS-native folder dialog interaction is a manual check.
+
 ## Engine fidelity and coverage
 
 The **fidelity** Playwright project bundles the real engine for a page and converts a deterministic stress page (`tests/fixtures/stress/`) in Chromium without the extension toolbar. It decodes the Kiwi bytes and asserts the coverage audit (99% floor, 100% measured), layout boxes within 2 px, text, fonts, image fills, vectors, auto layout against absolute layout, effects, masked sensitive fields, pseudo text, hidden content, shadow DOM and iframes, and a 10,000-element page.

@@ -1,3 +1,4 @@
+import { extensionApi } from "../../lib/extension-api";
 import {
   useCallback,
   useEffect,
@@ -60,14 +61,14 @@ export function useDockPosition(dock: RefObject<HTMLElement | null>) {
         clamped.dx === current.current.dx && clamped.dy === current.current.dy;
       current.current = clamped;
       if (!same) setOffset(clamped);
-      if (save) void chrome.storage.local.set({ [key]: clamped });
+      if (save) void extensionApi.storage.local.set({ [key]: clamped });
     },
     [clamp],
   );
 
   useEffect(() => {
     let live = true;
-    void chrome.storage.local.get(key).then(
+    void extensionApi.storage.local.get(key).then(
       ({ [key]: saved }) => {
         if (live && valid(saved)) apply(saved, false);
       },

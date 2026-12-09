@@ -1,3 +1,5 @@
+import { extensionApi } from "../../lib/extension-api";
+import { fileAccessHelp } from "../../lib/local-resource";
 import { openArchive } from "../../lib/archive-import";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,8 +48,8 @@ function Options() {
   }, []);
   async function permissions() {
     const [files, media] = await Promise.all([
-      chrome.extension.isAllowedFileSchemeAccess(),
-      chrome.permissions.contains({ permissions: ["downloads"] }),
+      extensionApi.extension.isAllowedFileSchemeAccess(),
+      extensionApi.permissions.contains({ permissions: ["downloads"] }),
     ]);
     setFile(files);
     setDownloads(media);
@@ -88,7 +90,9 @@ function Options() {
         <img src="/icons/logo.svg" alt="" />
         <div>
           <h1>SnowyShot settings</h1>
-          <p>Version {chrome.runtime.getManifest().version} · MIT license</p>
+          <p>
+            Version {extensionApi.runtime.getManifest().version} · MIT license
+          </p>
         </div>
       </header>
       <main>
@@ -266,8 +270,8 @@ function Options() {
         <section className="ss-card">
           <h2>Permissions and privacy</h2>
           <p>
-            File URL access is {file ? "enabled" : "disabled"}. Open Extensions
-            → SnowyShot → Details → Allow access to file URLs.
+            File URL access is {file ? "enabled" : "disabled"}.{" "}
+            {!file && fileAccessHelp}
           </p>
           <label className="ss-check">
             <input
@@ -285,8 +289,8 @@ function Options() {
                 const request: chrome.permissions.Permissions = {
                   permissions: ["downloads"],
                 };
-                if (downloads) await chrome.permissions.remove(request);
-                else if (!(await chrome.permissions.request(request)))
+                if (downloads) await extensionApi.permissions.remove(request);
+                else if (!(await extensionApi.permissions.request(request)))
                   report("Download controls permission was declined.");
                 await permissions();
               })
@@ -298,7 +302,7 @@ function Options() {
           </button>
           <p>
             Capture uses rendered content and locally accessible resources.
-            Direct media downloads use Chromium’s download manager and may
+            Direct media downloads use the browser’s download manager and may
             contact the media server.
           </p>
         </section>

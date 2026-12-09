@@ -171,6 +171,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@figit/fig-kiwi@0.2.0': 3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e
+
 importers:
 
   .:
@@ -183,7 +186,7 @@ importers:
         version: 21.3.0
       '@figit/fig-kiwi':
         specifier: 0.2.0
-        version: 0.2.0
+        version: 0.2.0(patch_hash=3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e)
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2
@@ -365,7 +368,7 @@ importers:
         version: 0.2.4
       '@figit/fig-kiwi':
         specifier: 0.2.0
-        version: 0.2.0
+        version: 0.2.0(patch_hash=3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e)
       '@noble/hashes':
         specifier: 2.5.0
         version: 2.5.0
@@ -3092,11 +3095,11 @@ snapshots:
 
   '@figit/dom-to-figma@0.2.4':
     dependencies:
-      '@figit/fig-kiwi': 0.2.0
+      '@figit/fig-kiwi': 0.2.0(patch_hash=3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e)
       colorjs.io: 0.6.1
       fontkit: 2.0.4
 
-  '@figit/fig-kiwi@0.2.0':
+  '@figit/fig-kiwi@0.2.0(patch_hash=3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e)':
     dependencies:
       fflate: 0.8.4
       fzstd: 0.1.1

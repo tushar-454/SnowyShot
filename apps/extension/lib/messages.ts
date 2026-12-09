@@ -1,3 +1,4 @@
+import { extensionApi } from "./extension-api";
 import { z } from "zod";
 import type { Scene } from "@snowyshot/engine";
 
@@ -28,6 +29,7 @@ export const emulation = z.strictObject({
 const resource = z.url().max(4096);
 export const requests = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("file.read"), url: resource }),
+  z.strictObject({ kind: z.literal("local-folder.open"), token: z.uuid() }),
   z.strictObject({
     kind: z.literal("font.read"),
     file: z
@@ -81,6 +83,7 @@ export type Rect = z.infer<typeof rectangle>;
 export type Request = z.infer<typeof requests>;
 type ResponseValue = {
   "file.read": { bytes: string; mime: string };
+  "local-folder.open": undefined;
   "font.read": string;
   "capture.save": boolean;
   "screen.capture": string;
@@ -110,7 +113,7 @@ export async function send<T extends Request["kind"]>(
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     const reply: Reply<ResponseValue[T]> = await Promise.race([
-      chrome.runtime.sendMessage(request),
+      extensionApi.runtime.sendMessage(request),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(
           () => reject(new Error("The browser operation timed out.")),

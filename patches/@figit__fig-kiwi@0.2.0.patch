@@ -1,0 +1,14 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 5834d3f10800aaaa8a7a41c1cc910151f051f3ec..2a7c1ce8d5aab28eea7127e1e7c5d9c1614754e2 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -610,7 +610,8 @@ var KiwiWriter = class {
+ 	}
+ 	string(value) {
+ 		const encoded = new TextEncoder().encode(value);
+-		this.bytes(encoded);
++		// Firefox content scripts can receive TextEncoder output from another realm.
++		this.bytes(encoded instanceof Uint8Array ? encoded : new Uint8Array(encoded));
+ 		this.byte(0);
+ 	}
+ };

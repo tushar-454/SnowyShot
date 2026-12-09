@@ -5,6 +5,7 @@ import {
   readPageResource,
 } from "@snowyshot/engine";
 import { send } from "./messages";
+import { readFirefoxLocalFile } from "./local-folder";
 
 export const describe = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -80,7 +81,8 @@ export async function copyCapture(capture: Capture) {
   }
 }
 
-export async function localFile(url: string) {
+export async function localFile(url: string, signal: AbortSignal) {
+  if (import.meta.env.FIREFOX) return readFirefoxLocalFile(url, signal);
   const result = await send({ kind: "file.read", url }, 10_000);
   return new Blob([fromBase64(result.bytes)], { type: result.mime });
 }
@@ -88,7 +90,10 @@ export async function localFile(url: string) {
 export function pageResource(url: string, signal: AbortSignal) {
   return readPageResource(url, {
     signal,
-    localFile: location.protocol === "file:" ? localFile : undefined,
+    localFile:
+      location.protocol === "file:"
+        ? (source) => localFile(source, signal)
+        : undefined,
   });
 }
 

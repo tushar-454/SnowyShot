@@ -3,6 +3,7 @@ import {
   Braces,
   Contrast,
   Film,
+  FolderOpen,
   Info,
   Palette,
   Pipette,
@@ -47,18 +48,20 @@ const extras: {
   { id: "shots", label: "Screenshot options", Icon: ShotIcon },
 ];
 
-export type MoreChoice = (typeof extras)[number]["id"];
+export type MoreChoice = (typeof extras)[number]["id"] | "local-folder";
 
 export function MoreMenu({
   dock,
   hidden,
   hasCapture,
+  canChooseFolder,
   onToggle,
   onChoose,
 }: {
   dock: RefObject<HTMLDivElement | null>;
   hidden: Tool[];
   hasCapture: boolean;
+  canChooseFolder: boolean;
   onToggle: (tool: Tool, shown: boolean) => void;
   onChoose: (choice: MoreChoice) => void;
 }) {
@@ -112,6 +115,7 @@ export function MoreMenu({
         .filter(({ tool }) => !tool || !hidden.includes(tool))
         .map(({ id, label, Icon }) => row(id, label, Icon))}
       {hasCapture && row("details", "Last capture details", Info)}
+      {canChooseFolder && row("local-folder", "Choose page folder", FolderOpen)}
       <hr />
       {row("settings", toolLabels.Settings, Settings2)}
       {row("close", "Close extension", Power)}
