@@ -746,6 +746,10 @@ export function Toolbar({
             cancelPick();
           else if (toast && !active && !mode && !outcome) report("");
           else exit();
+        } else if (!inField || event.composedPath().includes(host)) {
+          // Nothing left to cancel: Esc closes the extension. The page still
+          // sees this Esc, and typing in one of its fields never closes us.
+          close();
         }
         return;
       }
@@ -782,6 +786,7 @@ export function Toolbar({
     activate,
     active,
     cancelPick,
+    close,
     details,
     exit,
     host,

@@ -21,7 +21,7 @@ The vertical right rail is replaced by a floating bar at the bottom centre of th
 
 - The bar is dark for the `system` and `dark` themes and light only when the theme is `light`.
 - Drag the logo tile, or focus it and use the arrow keys, to move the bar. The offset is stored locally and clamped to the viewport. At 390 px wide the bar scrolls horizontally rather than leaving the viewport, and it keeps working at browser zoom.
-- Arrow keys, Home and End move focus along the bar (roving tabindex). Every control has an accessible name. Escape cancels the current mode, then closes open menus. The toolbar itself closes only through **Close extension**, so a stray Escape cannot dismiss it.
+- Arrow keys, Home and End move focus along the bar (roving tabindex). Every control has an accessible name. Escape cancels the current mode, then closes open menus. With nothing left to cancel, Escape closes the extension from anywhere on the page, except while typing in a page field (the page still receives that Escape). **Close extension** and the Alt+Shift+S shortcut close it too.
 - **More tools** holds green switches for Responsive, Asset Grabber, Font Inspect, Measure and Screenshot, saved in `hidden`. Below a separator are Inspect CSS, Typography, Color picker, Contrast, Media, Design tokens, Screenshot options, Last capture details, Settings and Close extension. Right-click (or Shift+click) on Screenshot also opens Screenshot options.
 - The old Figma actions menu, the primary-action setting and the rail panels are gone. `figmaMode` remains in the settings schema only so older backups import.
 

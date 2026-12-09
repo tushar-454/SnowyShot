@@ -543,3 +543,44 @@ test("the background can tell a mounted toolbar from none, so a shortcut opens a
   await expect(bar(page)).toBeVisible();
   expect(await probe()).toBe(true);
 });
+
+test("Escape cancels first, then closes the extension, but never while typing in a page field", async ({
+  extension,
+}) => {
+  await extension.setFileAccess();
+  const page = await extension.context.newPage();
+  await page.goto(offlineFixture);
+  await extension.open(page);
+
+  // An open menu takes the first Escape, a running tool the next.
+  await more(page).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(bar(page)).toBeVisible();
+  await tool(page, "Font inspect").click();
+  await page.keyboard.press("Escape");
+  await expect(tool(page, "Font inspect")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(bar(page)).toBeVisible();
+
+  // Typing in a page field: Escape belongs to the page.
+  await page.getByRole("textbox", { name: "Private value" }).focus();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await expect(bar(page)).toBeVisible();
+
+  // Focus on the page itself: nothing to cancel, so Escape closes.
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Escape");
+  await expect(host(page)).toHaveCount(0);
+
+  // And it reopens clean, with Escape closing from the toolbar too.
+  await extension.activateBrowserAction(page);
+  await expect(bar(page)).toBeVisible();
+  await more(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(host(page)).toHaveCount(0);
+});
