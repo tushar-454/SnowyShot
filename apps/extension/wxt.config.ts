@@ -15,6 +15,8 @@ export default defineConfig({
       "clipboardWrite",
       "debugger",
     ],
+    // No popup: a click on the toolbar icon starts the floating toolbar.
+    action: { default_title: "Open SnowyShot" },
     optional_permissions: ["downloads"],
     host_permissions: ["file:///*"],
     icons: {

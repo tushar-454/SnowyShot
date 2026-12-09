@@ -79,14 +79,24 @@ const splitDevices = [
 ];
 const editable = "input,textarea,select,[role=textbox]";
 
+/** Length of the exit animation; keep in step with `sb-leave` in the CSS. */
+const leaveMs = 200;
+const reducedMotion = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function Toolbar({
   host,
   listen,
+  onClosed,
 }: {
   host: HTMLElement;
   listen: (handler: (action: Action) => void) => () => void;
+  /** Called once the exit animation ends; the owner removes the toolbar. */
+  onClosed: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<"open" | "closing">("open");
+  const closing = useRef(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dock = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<Settings>(defaults);
   const [active, setActive] = useState<Active>(null);
@@ -116,6 +126,22 @@ export function Toolbar({
   const startRegion = useRef<Point | null>(null);
   const regionSurface = useRef<HTMLDivElement>(null);
   const lastFrame = useRef(0);
+  // Tool visibility is written optimistically and serially, so quick toggles
+  // never overwrite each other and storage echoes never flip the bar back.
+  const hiddenNow = useRef<Tool[]>([]);
+  const writes = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const load = useCallback(
+    () =>
+      getSettings().then(
+        (loaded) => {
+          hiddenNow.current = loaded.hidden;
+          setSettings(loaded);
+        },
+        (error) => report(describe(error)),
+      ),
+    [],
+  );
 
   useEffect(() => {
     const changed = (
@@ -124,7 +150,8 @@ export function Toolbar({
     ) => {
       if (changes && area !== "local") return;
       if (changes && !changes.settings) return;
-      void getSettings().then(setSettings, (error) => report(describe(error)));
+      if (writes.current) return;
+      void load();
     };
     changed();
     void chrome.storage.local.get("customViewport").then(
@@ -144,8 +171,9 @@ export function Toolbar({
       chrome.storage.onChanged.removeListener(changed);
       job.current?.abort();
       dropper.current?.abort();
+      clearTimeout(leaving.current);
     };
-  }, []);
+  }, [load]);
 
   useEffect(() => {
     if (!hover && !selected.length) return;
@@ -213,13 +241,29 @@ export function Toolbar({
     setFrameEls([]);
   }, [clearPick]);
 
+  /**
+   * Closes the extension on this page: every tool and overlay is released at
+   * once, the bar animates out, then the owner removes the whole toolbar.
+   */
   const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
     discard.current = true;
     exit();
     report("");
-    setOpen(false);
     void send({ kind: "emulate", device: null }).catch(() => {});
-  }, [exit]);
+    setPhase("closing");
+    leaving.current = setTimeout(onClosed, reducedMotion() ? 0 : leaveMs);
+  }, [exit, onClosed]);
+
+  /** A new activation while the bar is leaving cancels the exit. */
+  const reopen = useCallback(() => {
+    if (!closing.current) return;
+    clearTimeout(leaving.current);
+    closing.current = false;
+    discard.current = false;
+    setPhase("open");
+  }, []);
 
   const cancelPick = useCallback(() => {
     job.current?.abort(new DOMException("Capture cancelled.", "AbortError"));
@@ -522,16 +566,23 @@ export function Toolbar({
 
   const toggleTool = useCallback(
     (tool: Tool, shown: boolean) => {
-      void getSettings()
-        .then((current) =>
+      const next = shown
+        ? hiddenNow.current.filter((item) => item !== tool)
+        : [...new Set([...hiddenNow.current, tool])];
+      hiddenNow.current = next;
+      setSettings((current) => ({ ...current, hidden: next }));
+      writes.current++;
+      queue.current = queue.current
+        .then(async () =>
           setStoredSettings({
-            ...current,
-            hidden: shown
-              ? current.hidden.filter((item) => item !== tool)
-              : [...new Set([...current.hidden, tool])],
+            ...(await getSettings()),
+            hidden: hiddenNow.current,
           }),
         )
-        .catch((error) => report(describe(error)));
+        .catch((error) => report(describe(error)))
+        .finally(() => {
+          if (--writes.current === 0) void load();
+        });
       const names: Partial<Record<Tool, Active>> = {
         Responsive: "responsive",
         Assets: "assets",
@@ -541,7 +592,7 @@ export function Toolbar({
       };
       if (!shown && names[tool] === active) exit();
     },
-    [active, exit],
+    [active, exit, load],
   );
 
   const activate = useCallback(
@@ -608,7 +659,7 @@ export function Toolbar({
         void chrome.runtime
           .openOptionsPage()
           .catch((error) => report(describe(error)));
-      } else if (choice === "hide") close();
+      } else if (choice === "close") close();
       else if (choice === "details") {
         setMenu(null);
         showDetails(true);
@@ -637,19 +688,16 @@ export function Toolbar({
   useEffect(
     () =>
       listen((action) => {
-        if (action === "toggle" && open) {
+        if (action === "toggle" && !closing.current) {
           close();
-          return;
-        }
-        if (action === "open" || action === "toggle") {
-          setOpen(true);
           return;
         }
         if (action === "cancel") {
           exit();
           return;
         }
-        setOpen(true);
+        reopen();
+        if (action === "open" || action === "toggle") return;
         if (action === "screenshot" || action === "screenshot-full") {
           exit();
           setActive("screenshot");
@@ -660,11 +708,10 @@ export function Toolbar({
         else if (action === "capture") activate("full", false, true);
         else activate("custom", false, true);
       }),
-    [listen, open, close, exit, makeScreenshot, showExtra, activate],
+    [listen, close, reopen, exit, makeScreenshot, showExtra, activate],
   );
 
   useEffect(() => {
-    if (!open) return;
     const hidden = (id: BarId) => {
       const tool = barItems.find((item) => item.id === id)?.hides;
       return !!tool && settings.hidden.includes(tool);
@@ -699,7 +746,7 @@ export function Toolbar({
             cancelPick();
           else if (toast && !active && !mode && !outcome) report("");
           else exit();
-        } else if (event.composedPath().includes(host)) close();
+        }
         return;
       }
       if (
@@ -735,13 +782,11 @@ export function Toolbar({
     activate,
     active,
     cancelPick,
-    close,
     details,
     exit,
     host,
     menu,
     mode,
-    open,
     outcome,
     selected.length,
     settings.hidden,
@@ -750,6 +795,23 @@ export function Toolbar({
     toast,
     work,
   ]);
+
+  // The page navigated without unloading (single-page apps, history). What
+  // was selected or previewed belongs to the old view, so release it. The
+  // toolbar itself stays; a script merely rewriting the URL is ignored.
+  useEffect(() => {
+    const navigation = (
+      window as { navigation?: EventTarget & { currentEntry?: unknown } }
+    ).navigation;
+    if (!navigation) return;
+    const changed = (event: Event) => {
+      const kind = (event as Event & { navigationType?: string })
+        .navigationType;
+      if (kind === "push" || kind === "traverse") exit();
+    };
+    navigation.addEventListener("currententrychange", changed);
+    return () => navigation.removeEventListener("currententrychange", changed);
+  }, [exit]);
 
   // Clicks outside the open menu close it without being swallowed.
   useEffect(() => {
@@ -763,7 +825,7 @@ export function Toolbar({
 
   const framed = active === "responsive";
   useEffect(() => {
-    if (!open || !mode || mode === "pixels") return;
+    if (!mode || mode === "pixels") return;
     const targets: Window[] = framed
       ? frameEls.flatMap((element) =>
           element.contentWindow ? [element.contentWindow] : [],
@@ -908,17 +970,15 @@ export function Toolbar({
     makeCapture,
     makeScreenshot,
     mode,
-    open,
     screenshotElement,
     selected.length,
   ]);
 
-  if (!open) return null;
-
   const hiddenTools = settings.hidden;
-  const items = barItems.filter(
-    (item) => !item.hides || !hiddenTools.includes(item.hides),
-  );
+  const items = barItems.map((item) => ({
+    ...item,
+    shown: !item.hides || !hiddenTools.includes(item.hides),
+  }));
   const state: PillState | undefined = work
     ? { kind: "work", stage: work.stage, percent: work.percent }
     : outcome?.kind === "copied"
@@ -1008,7 +1068,7 @@ export function Toolbar({
   const inspecting = active === "inspect" || active === "typography";
 
   return (
-    <div className="ss-app sb" data-theme={theme}>
+    <div className="ss-app sb" data-theme={theme} data-phase={phase}>
       {framed && frames && (
         <ResponsiveFrame
           html={frames.html}

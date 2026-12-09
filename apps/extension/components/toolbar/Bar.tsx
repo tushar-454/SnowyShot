@@ -11,9 +11,13 @@ import { useDockPosition } from "./use-position";
 
 type Tip = { text: string; key?: string; left: number };
 
+/** The author's profile; the logo opens it in a new tab. */
+const profileUrl = "https://github.com/tushar-454";
+
 type Props = {
   dock: RefObject<HTMLDivElement | null>;
-  items: BarTool[];
+  /** Every tool; hidden ones stay mounted so they can animate in and out. */
+  items: (BarTool & { shown: boolean })[];
   active: BarId | null;
   moreOpen: boolean;
   busy: boolean;
@@ -49,10 +53,12 @@ export function Bar({
     if (!frame) return;
     setTip({ text, key, left: box.left - frame.left + box.width / 2 });
   };
+  const visible = items.filter((item) => item.shown);
+  const at = Math.min(rove, visible.length);
   const buttons = () =>
     Array.from(
       row.current?.querySelectorAll<HTMLButtonElement>("button") ?? [],
-    );
+    ).filter((button) => !button.closest("[inert]"));
   const arrows = (event: KeyboardEvent<HTMLDivElement>) => {
     const list = buttons();
     const index = list.indexOf(event.target as HTMLButtonElement);
@@ -85,14 +91,18 @@ export function Bar({
     <div className="sb-dock" ref={dock} style={style}>
       <div className="sb-glow" aria-hidden="true" />
       <div className="sb-row">
-        <button
+        <a
           className="sb-logo"
-          aria-label="Move toolbar"
-          title="Drag or use arrow keys to move the toolbar"
+          href={profileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Visit GitHub"
+          draggable={false}
           {...handle}
+          {...tooltipProps("Visit GitHub")}
         >
           <Logo size={26} />
-        </button>
+        </a>
         <div
           className="sb-bar"
           role="toolbar"
@@ -103,30 +113,40 @@ export function Bar({
           {pill ?? (
             <>
               <div className="sb-tools">
-                {items.map(({ id, label, name, key, Icon }, index) => (
-                  <button
-                    key={id}
-                    className="sb-tool"
-                    data-tool={id}
-                    aria-label={name}
-                    aria-pressed={active === id}
-                    aria-keyshortcuts={key}
-                    tabIndex={rove === index ? 0 : -1}
-                    disabled={busy}
-                    onClick={(event) => {
-                      setTip(undefined);
-                      if (event.nativeEvent.isTrusted) onTool(id, event);
-                    }}
-                    onContextMenu={(event) => {
-                      if (id !== "screenshot") return;
-                      event.preventDefault();
-                      onToolMenu(id);
-                    }}
-                    {...tooltipProps(label, key)}
-                  >
-                    <Icon size={24} />
-                  </button>
-                ))}
+                {items.map(({ id, label, name, key, Icon, shown }) => {
+                  const index = visible.findIndex((item) => item.id === id);
+                  return (
+                    <div
+                      key={id}
+                      className="sb-slot"
+                      data-shown={shown}
+                      inert={!shown}
+                      aria-hidden={!shown}
+                    >
+                      <button
+                        className="sb-tool"
+                        data-tool={id}
+                        aria-label={name}
+                        aria-pressed={active === id}
+                        aria-keyshortcuts={key}
+                        tabIndex={at === index ? 0 : -1}
+                        disabled={busy}
+                        onClick={(event) => {
+                          setTip(undefined);
+                          if (event.nativeEvent.isTrusted) onTool(id, event);
+                        }}
+                        onContextMenu={(event) => {
+                          if (id !== "screenshot") return;
+                          event.preventDefault();
+                          onToolMenu(id);
+                        }}
+                        {...tooltipProps(label, key)}
+                      >
+                        <Icon size={24} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
               <i className="sb-divider" aria-hidden="true" />
               <button
@@ -136,7 +156,7 @@ export function Bar({
                 aria-haspopup="menu"
                 aria-expanded={moreOpen}
                 aria-pressed={moreOpen}
-                tabIndex={rove === items.length ? 0 : -1}
+                tabIndex={at === visible.length ? 0 : -1}
                 onClick={(event) => {
                   setTip(undefined);
                   if (event.nativeEvent.isTrusted) onMore();

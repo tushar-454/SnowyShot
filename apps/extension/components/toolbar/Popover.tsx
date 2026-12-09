@@ -1,9 +1,4 @@
-import {
-  useLayoutEffect,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 
 type Props = {
@@ -35,7 +30,7 @@ export function Popover({
   onClose,
   children,
 }: Props) {
-  const [left, setLeft] = useState(0);
+  const card = useRef<HTMLElement>(null);
   const fit = Math.min(width, innerWidth - 16);
   useLayoutEffect(() => {
     const element = dock.current;
@@ -49,7 +44,10 @@ export function Popover({
       const wanted = box.left - frame.left + box.width / 2 - wide / 2;
       const low = 8 - frame.left;
       const high = innerWidth - 8 - frame.left - wide;
-      setLeft(Math.min(Math.max(wanted, low), Math.max(low, high)));
+      // Written straight to the element: the dock can change width on every
+      // frame of an animation, and the card must follow it without lagging.
+      if (card.current)
+        card.current.style.left = `${Math.min(Math.max(wanted, low), Math.max(low, high))}px`;
     };
     place();
     const observer = new ResizeObserver(place);
@@ -62,10 +60,11 @@ export function Popover({
   }, [anchor, dock, width]);
   return (
     <section
+      ref={card}
       className={`sb-pop ${className}`}
       role={role}
       aria-label={label}
-      style={{ left, width: fit }}
+      style={{ width: fit }}
     >
       {(title || onClose) && (
         <header className="sb-pop-head">

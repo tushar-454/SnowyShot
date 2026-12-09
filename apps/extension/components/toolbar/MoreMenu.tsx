@@ -2,11 +2,11 @@ import type { ComponentType, RefObject } from "react";
 import {
   Braces,
   Contrast,
-  EyeOff,
   Film,
   Info,
   Palette,
   Pipette,
+  Power,
   Settings2,
   Type,
 } from "lucide-react";
@@ -33,7 +33,7 @@ const toggles: {
 ];
 
 const extras: {
-  id: ExtraId | "shots" | "details" | "settings" | "hide";
+  id: ExtraId | "shots" | "details" | "settings" | "close";
   tool?: Tool;
   label: string;
   Icon: ComponentType<{ size?: number }>;
@@ -114,7 +114,7 @@ export function MoreMenu({
       {hasCapture && row("details", "Last capture details", Info)}
       <hr />
       {row("settings", toolLabels.Settings, Settings2)}
-      {row("hide", "Hide toolbar", EyeOff)}
+      {row("close", "Close extension", Power)}
     </Popover>
   );
 }

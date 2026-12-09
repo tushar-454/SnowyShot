@@ -9,37 +9,31 @@ import {
   openMore,
 } from "./fixtures";
 
-test("popup reports denied file access and settings persist across reloads", async ({
+test("the browser action reports denied file access and settings persist across reloads", async ({
   extension,
 }) => {
   await extension.setFileAccess(false);
-  const popup = await extension.context.newPage();
-  await popup.goto(`chrome-extension://${extension.id}/popup.html`);
-  await expect(
-    popup.getByRole("button", { name: "Full-page screenshot" }),
-  ).toBeVisible();
   const local = await extension.context.newPage();
   await local.goto(offlineFixture);
-  await local.bringToFront();
-  const reply = await popup.evaluate(() =>
-    chrome.runtime.sendMessage({ kind: "tab.action", action: "open" }),
-  );
-  expect(reply).toEqual({
-    ok: false,
-    error: expect.stringMatching(/Open a webpage|Allow access to file URLs/),
-  });
-  await popup.goto(`chrome-extension://${extension.id}/options.html`);
-  await popup.getByLabel("Theme", { exact: true }).selectOption("dark");
-  await expect(popup.locator("[data-theme=dark]")).toBeVisible();
+  await extension.activateBrowserAction(local);
+  // Nothing is injected, and the icon explains why instead of throwing.
+  await expect.poll(() => extension.badge(local)).toBe("!");
+  await expect(
+    local.getByRole("toolbar", { name: "SnowyShot tools" }),
+  ).toHaveCount(0);
+  const options = await extension.context.newPage();
+  await options.goto(`chrome-extension://${extension.id}/options.html`);
+  await options.getByLabel("Theme", { exact: true }).selectOption("dark");
+  await expect(options.locator("[data-theme=dark]")).toBeVisible();
   await expect
     .poll(() =>
-      popup.evaluate(
+      options.evaluate(
         async () => (await chrome.storage.local.get("settings")).settings,
       ),
     )
     .toMatchObject({ theme: "dark" });
-  await popup.reload();
-  await expect(popup.locator("[data-theme=dark]")).toBeVisible();
+  await options.reload();
+  await expect(options.locator("[data-theme=dark]")).toBeVisible();
 });
 
 test("selection, assets, full-page screenshot and responsive emulation", async ({
@@ -178,7 +172,7 @@ test("selection, assets, full-page screenshot and responsive emulation", async (
   await page.bringToFront();
   await page.getByRole("button", { name: "More tools", exact: true }).click();
   await page
-    .getByRole("menuitem", { name: "Hide toolbar", exact: true })
+    .getByRole("menuitem", { name: "Close extension", exact: true })
     .click();
   await expect(
     page.getByRole("toolbar", { name: "SnowyShot tools" }),
@@ -210,7 +204,7 @@ test("the browser action grants activeTab on localhost without a host grant", as
       page.goto(`http://127.0.0.1:${address.port}/`, { timeout: 9_000 }));
     await test.step("Run the browser action", () =>
       extension.activateBrowserAction(page));
-    await test.step("Start capture from the popup", () =>
+    await test.step("Capture the full page", () =>
       extension.open(page, "capture"));
     await expect(
       page.getByRole("status").filter({ hasText: "Copied to Figma" }),
@@ -343,6 +337,11 @@ test("download, color preferences, contrast and toolbar position work across rep
   const page = await context.newPage();
   await page.goto(offlineFixture);
   await extension.open(page, "color");
+  // A real activation lets the native EyeDropper open, which cannot be driven
+  // here. Sample an element instead; this also releases the pixel picker.
+  await page
+    .getByRole("button", { name: "Sample element", exact: true })
+    .click();
   await page.locator("#card-alpha h2").click();
   await expect(
     page.getByRole("status").filter({ hasText: "Color copied: rgb(" }),
@@ -394,7 +393,7 @@ test("download, color preferences, contrast and toolbar position work across rep
   await expect(
     page.getByRole("button", { name: "More tools", exact: true }),
   ).toBeVisible();
-  const grip = page.getByRole("button", { name: "Move toolbar" });
+  const grip = page.getByRole("link", { name: "Visit GitHub" });
   await grip.focus();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowUp");
@@ -428,7 +427,7 @@ test("download, color preferences, contrast and toolbar position work across rep
     page.getByRole("button", { name: "Measure", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await extension.open(page, "toggle");
+  await extension.command(page, "toggle");
   await expect(page.getByRole("toolbar")).toHaveCount(0);
 });
 
@@ -440,7 +439,7 @@ test("failed clipboard writes expose one retry and never report success early", 
   await page.goto(offlineFixture);
   await extension.open(page);
   const controller = await extension.context.newPage();
-  await controller.goto(`chrome-extension://${extension.id}/popup.html`);
+  await controller.goto(`chrome-extension://${extension.id}/options.html`);
   const denyClipboard = (deny: boolean) =>
     controller.evaluate(
       async ({ url, deny }) => {

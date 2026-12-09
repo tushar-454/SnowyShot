@@ -283,10 +283,6 @@
 .ss-page .ss-app {
   background: var(--base);
 }
-.ss-popup {
-  width: 310px;
-  min-height: 420px;
-}
 .ss-intro {
   display: flex;
   align-items: center;
@@ -306,18 +302,6 @@
 .ss-intro p {
   font-size: 12px;
   margin-top: 4px;
-}
-.ss-popup main {
-  padding: 12px;
-  display: grid;
-  gap: 10px;
-}
-.ss-popup footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 13px;
-  color: var(--muted);
 }
 .ss-options {
   min-height: 100vh;
@@ -370,30 +354,6 @@
   background: var(--base);
   border-radius: 4px;
 }
-.ss-popup {
-  min-height: 0;
-}
-.ss-popup .ss-intro {
-  padding: 9px 12px;
-}
-.ss-popup .ss-intro img {
-  width: 30px;
-  height: 30px;
-}
-.ss-popup .ss-intro button {
-  margin-left: auto;
-}
-.ss-popup main {
-  gap: 5px;
-}
-.ss-popup main > button {
-  justify-content: flex-start;
-}
-.ss-popup kbd {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-}
 .ss-css dd {
   min-width: 0;
 }
@@ -403,10 +363,6 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
-}
-
-.ss-popup button {
-  overflow-wrap: anywhere;
 }
 .sb-pop details > summary {
   cursor: pointer;

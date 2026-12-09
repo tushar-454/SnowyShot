@@ -63,8 +63,6 @@ test("toolbar and panels stay inside the viewport in light, dark and zoomed layo
 }, testInfo) => {
   await extension.setFileAccess();
   const { context, id } = extension;
-  const popup = await context.newPage();
-  await popup.goto(`chrome-extension://${id}/popup.html`);
   const options = await context.newPage();
   await options.goto(`chrome-extension://${id}/options.html`);
   const page = await context.newPage();
@@ -72,9 +70,7 @@ test("toolbar and panels stay inside the viewport in light, dark and zoomed layo
   await extension.open(page);
   const snapshot = async (target: typeof page, name: string) => {
     const path = testInfo.outputPath(`${name}.png`);
-    if (target === popup)
-      await target.locator(".ss-popup").screenshot({ path });
-    else await target.screenshot({ path });
+    await target.screenshot({ path });
     await testInfo.attach(name, { path, contentType: "image/png" });
   };
   const fits = async () => {
@@ -108,7 +104,6 @@ test("toolbar and panels stay inside the viewport in light, dark and zoomed layo
     expect(await page.getByRole("toolbar").count()).toBe(1);
     expect(await page.locator(".sb-dock").count()).toBe(1);
   };
-  await snapshot(popup, "popup-light");
   const custom = page.getByRole("button", {
     name: "Capture element to Figma",
     exact: true,
@@ -162,7 +157,7 @@ test("toolbar and panels stay inside the viewport in light, dark and zoomed layo
   ).toBeVisible();
   await fits();
   const handle = await page
-    .getByRole("button", { name: "Move toolbar" })
+    .getByRole("link", { name: "Visit GitHub" })
     .boundingBox();
   if (!handle) throw new Error("Toolbar handle unavailable");
   await page.mouse.move(

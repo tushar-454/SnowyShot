@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type RefObject,
 } from "react";
@@ -33,6 +34,9 @@ export function useDockPosition(dock: RefObject<HTMLElement | null>) {
   const [offset, setOffset] = useState<Offset>({ dx: 0, dy: 0 });
   const current = useRef(offset);
   const drag = useRef<{ x: number; y: number; start: Offset } | null>(null);
+  // True once the pointer travelled far enough to count as a drag, so the
+  // click that follows a drag does not also follow the logo's link.
+  const dragged = useRef(false);
 
   const clamp = useCallback(
     (next: Offset): Offset => {
@@ -93,6 +97,7 @@ export function useDockPosition(dock: RefObject<HTMLElement | null>) {
   const handle = {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (!event.isTrusted || event.button !== 0) return;
+      dragged.current = false;
       drag.current = {
         x: event.clientX,
         y: event.clientY,
@@ -103,6 +108,12 @@ export function useDockPosition(dock: RefObject<HTMLElement | null>) {
     onPointerMove(event: PointerEvent<HTMLElement>) {
       const origin = drag.current;
       if (!origin) return;
+      if (
+        !dragged.current &&
+        Math.hypot(event.clientX - origin.x, event.clientY - origin.y) < 5
+      )
+        return;
+      dragged.current = true;
       apply(
         {
           dx: origin.start.dx + event.clientX - origin.x,
@@ -114,7 +125,12 @@ export function useDockPosition(dock: RefObject<HTMLElement | null>) {
     onLostPointerCapture() {
       if (!drag.current) return;
       drag.current = null;
-      apply(current.current, true);
+      if (dragged.current) apply(current.current, true);
+    },
+    onClick(event: MouseEvent<HTMLElement>) {
+      if (!dragged.current) return;
+      dragged.current = false;
+      event.preventDefault();
     },
     onKeyDown(event: KeyboardEvent<HTMLElement>) {
       const keys: Record<string, [number, number]> = {

@@ -27,7 +27,6 @@ export const emulation = z.strictObject({
 });
 const resource = z.url().max(4096);
 export const requests = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("tab.action"), action }),
   z.strictObject({ kind: z.literal("file.read"), url: resource }),
   z.strictObject({
     kind: z.literal("font.read"),
@@ -81,7 +80,6 @@ export type Device = z.infer<typeof emulation>;
 export type Rect = z.infer<typeof rectangle>;
 export type Request = z.infer<typeof requests>;
 type ResponseValue = {
-  "tab.action": undefined;
   "file.read": { bytes: string; mime: string };
   "font.read": string;
   "capture.save": boolean;
