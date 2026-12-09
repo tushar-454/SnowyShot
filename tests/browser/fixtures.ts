@@ -144,17 +144,28 @@ export const test = base.extend<{
       };
       // The page is in front when this runs, so its tab is the active one.
       // (Querying by URL would need the "tabs" permission to match.)
+      // Reloading the extension (the file-access toggle does) leaves the old
+      // worker in Playwright's list until it notices; evaluating on it throws
+      // "No SW". Try the newest worker first and treat a dead one as "no badge
+      // yet", so polling callers retry instead of failing.
       const badgeOf = async () => {
-        const worker = context
+        const workers = context
           .serviceWorkers()
-          .find((candidate) => candidate.url().endsWith("/background.js"));
-        if (!worker) return "";
-        return worker.evaluate(async () => {
-          const [active] = await chrome.tabs.query({ active: true });
-          return active?.id === undefined
-            ? ""
-            : chrome.action.getBadgeText({ tabId: active.id });
-        });
+          .filter((candidate) => candidate.url().endsWith("/background.js"))
+          .reverse();
+        for (const worker of workers) {
+          try {
+            return await worker.evaluate(async () => {
+              const [active] = await chrome.tabs.query({ active: true });
+              return active?.id === undefined
+                ? ""
+                : chrome.action.getBadgeText({ tabId: active.id });
+            });
+          } catch {
+            // Stale or restarting worker: fall through to the next one.
+          }
+        }
+        return "";
       };
       // Chrome's debugging hook sometimes drops a click made right after a
       // tab is created: the extension never sees it. Real icon clicks are not
