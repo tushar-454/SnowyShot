@@ -130,3 +130,9 @@ The root `package.json` supplies the version for the browser manifest, the exten
 | ----------------------------- | ------------------------------------------------------------------ |
 | `snowyshot-1.1.0-chrome.zip`  | `5535568a484999bd830bd3bb4dccf84c1ed5d45ca5c3b2e28d524de0d784f524` |
 | `snowyshot-1.1.0-firefox.zip` | `058064b7b39b89fed8a72ca40ef95d21387e875170e33b6c7a20f9176f1da9ea` |
+
+### Firefox signing
+
+Firefox ESR 153.8.0 rejected permanent installation of the release ZIP with `ERROR_SIGNEDSTATE_REQUIRED` and accepted the same ZIP as a temporary add-on. Mozilla's `web-ext lint` 10.9.0 found zero errors and ten bundle warnings about dynamic evaluation and HTML assignments.
+
+The manual signing workflow submits a tested release ZIP with the sources from its tag, verifies the returned XPI's payload, and attaches it with a checksum. The local workflow test stubbed the upload and checked that missing credentials, conflicting assets, missing signature metadata, and altered payloads are rejected. Live signing requires the maintainer's AMO credentials.

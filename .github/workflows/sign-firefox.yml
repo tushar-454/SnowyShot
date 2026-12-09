@@ -1,0 +1,137 @@
+name: Sign Firefox release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing SnowyShot release tag, such as v1.1.0-build.42
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-signing
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      WEB_EXT_VERSION: "10.9.0"
+    steps:
+      - name: Check release tag and signing configuration
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?)-build\.[0-9]+$ ]]; then
+            echo "::error::Select an existing release tag such as v1.1.0-build.42."
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          if [[ -z "$WEB_EXT_API_KEY" || -z "$WEB_EXT_API_SECRET" ]]; then
+            echo "::error::Set the AMO_JWT_ISSUER and AMO_JWT_SECRET Actions secrets."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SIGN_DIR=$RUNNER_TEMP/snowyshot-firefox-signing" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.20.0"
+      - name: Prepare the tested ZIP and matching source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          zip="snowyshot-${VERSION}-firefox.zip"
+          xpi="snowyshot-${VERSION}-firefox.xpi"
+          mkdir -p "$SIGN_DIR/extension" "$SIGN_DIR/signed"
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > "$SIGN_DIR/assets"
+          if grep -Fxq -- "$xpi" "$SIGN_DIR/assets"; then
+            echo "::error::$RELEASE_TAG already has a signed Firefox XPI."
+            exit 1
+          fi
+          gh release download "$RELEASE_TAG" --pattern "$zip" --pattern SHA256SUMS.txt --dir "$SIGN_DIR"
+          (
+            cd "$SIGN_DIR"
+            awk -v package="$zip" '$2 == package' SHA256SUMS.txt | sha256sum -c -
+          )
+          unzip -q "$SIGN_DIR/$zip" -d "$SIGN_DIR/extension"
+          node -e '
+            const { readFileSync } = require("node:fs");
+            const manifest = JSON.parse(readFileSync(process.argv[1], "utf8"));
+            if (require("./package.json").version !== process.env.VERSION ||
+                manifest.version !== process.env.VERSION.split(/[-+]/)[0] ||
+                manifest.browser_specific_settings?.gecko?.id !== "snowyshot@tushar-454.github.io")
+              throw new Error("The release tag, package version, and Firefox manifest do not match.");
+          ' "$SIGN_DIR/extension/manifest.json"
+          git archive --format=zip --output="$SIGN_DIR/sources.zip" HEAD
+      - name: Install Mozilla signing CLI
+        run: npm install --prefix "$SIGN_DIR/cli" --ignore-scripts --no-fund --no-audit "web-ext@$WEB_EXT_VERSION"
+      - name: Validate Firefox package before submission
+        run: |
+          "$SIGN_DIR/cli/node_modules/.bin/web-ext" lint --self-hosted \
+            --no-config-discovery --source-dir "$SIGN_DIR/extension"
+      - name: Sign as an unlisted add-on
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$SIGN_DIR/cli/node_modules/.bin/web-ext" sign --channel unlisted \
+            --no-config-discovery --no-input --source-dir "$SIGN_DIR/extension" \
+            --artifacts-dir "$SIGN_DIR/signed" --upload-source-code "$SIGN_DIR/sources.zip"
+      - name: Verify signed package contents and write checksum
+        shell: bash
+        run: |
+          shopt -s nullglob
+          signed=("$SIGN_DIR/signed/"*.xpi)
+          if (( ${#signed[@]} != 1 )); then
+            echo "::error::Mozilla returned no single signed Firefox package."
+            exit 1
+          fi
+          xpi="snowyshot-${VERSION}-firefox.xpi"
+          mv "${signed[0]}" "$SIGN_DIR/$xpi"
+          python3 - "$SIGN_DIR/snowyshot-${VERSION}-firefox.zip" "$SIGN_DIR/$xpi" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2]) as signed:
+              if "META-INF/mozilla.rsa" not in signed.namelist():
+                  sys.exit("Mozilla signature metadata is missing.")
+              original_files = {name for name in original.namelist() if not name.endswith("/")}
+              signed_files = {
+                  name for name in signed.namelist()
+                  if not name.endswith("/") and not name.startswith("META-INF/")
+              }
+              if original_files != signed_files or any(
+                  original.read(name) != signed.read(name) for name in original_files
+              ):
+                  sys.exit("The signed package differs from the tested Firefox ZIP.")
+          PY
+          (cd "$SIGN_DIR" && sha256sum "$xpi" > "$xpi.sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-firefox
+          path: |
+            ${{ env.SIGN_DIR }}/snowyshot-${{ env.VERSION }}-firefox.xpi
+            ${{ env.SIGN_DIR }}/snowyshot-${{ env.VERSION }}-firefox.xpi.sha256
+          if-no-files-found: error
+      - name: Attach signed XPI to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          xpi="$SIGN_DIR/snowyshot-${VERSION}-firefox.xpi"
+          gh release upload "$RELEASE_TAG" "$xpi" "$xpi.sha256"

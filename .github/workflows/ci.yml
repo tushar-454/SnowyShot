@@ -125,13 +125,17 @@ jobs:
           Keep the folder in place; the browser loads the extension from it.
           To update, download the newer zip, replace the folder contents and click the reload icon on the extension card.
 
-          ## Install temporarily in desktop Firefox 153+
+          ## Install in desktop Firefox 153+
+
+          If this release has a signed \`snowyshot-${VERSION}-firefox.xpi\`, download it. In Firefox, open \`about:addons\`, click the gear, choose **Install Add-on From File**, and select the XPI.
+
+          Use the ZIP below for temporary testing.
 
           1. Download \`${firefox}\` below.
           2. Open \`about:debugging#/runtime/this-firefox\` in Firefox.
           3. Click **Load Temporary Add-on** and select the ZIP.
 
-          Firefox removes this unsigned add-on when it restarts. Repeat these steps to load it again.
+          Firefox removes the temporary add-on when it restarts. Use the signed XPI for normal installation.
 
           ## Verify downloads
 
