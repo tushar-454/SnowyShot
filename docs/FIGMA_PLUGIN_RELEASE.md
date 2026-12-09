@@ -10,6 +10,10 @@ Nothing has been published. No push, no Figma Community submission, and no plugi
 
 The ZIP is deterministic (fixed timestamps, sorted entries). Record its SHA-256 from the `.sha256` file of the build you ship; the value changes with every source change, so none is quoted here. `pnpm build:all` builds the extension and the plugin; `pnpm test:all` runs every suite.
 
+## CI release
+
+Every push to `main` that passes CI attaches `snowyshot-figma-plugin-<version>.zip` to the GitHub Release `v<version>-build.<run>`, next to the extension ZIPs and in `SHA256SUMS.txt`. CI first runs `pnpm test:figma:e2e` and `pnpm test:figma:offline` and checks that the ZIP's `code.js` carries the release version. To update an installed plugin, download the newer ZIP, replace the folder contents and run the plugin again. The workflow change has not run on GitHub yet.
+
 ## Install for development (Figma Desktop)
 
 1. Build as above.

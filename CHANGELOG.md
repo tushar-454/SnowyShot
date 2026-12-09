@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Figma plugin: ellipsis and `-webkit-line-clamp` text stays truncated inside its container instead of spilling out, matching the extension.
+- CI now builds, tests and attaches the Figma plugin ZIP to every GitHub Release.
+
 ## 1.1.0
 
 - Added SnowyShot for Figma (`apps/figma-plugin`): offline import of HTML files, website ZIPs, pasted HTML and `.snowyshot` archives into native Figma layers through the shared SnowyEngine, with cancel and rollback, font fallback and mapping, and a compact light/dark UI. Not yet verified in Figma Desktop.
