@@ -124,32 +124,32 @@ test("the Firefox release captures a local page offline and uses selected folder
   await firefox.click(page, "More tools");
   await firefox.click(page, "Last capture details");
   await firefox.click(page, "Save");
-  let archive = "";
-  await expect
-    .poll(async () => {
-      archive =
-        (await readdir(firefox.downloads)).find((name) =>
-          name.endsWith(".snowyshot"),
-        ) ?? "";
-      return archive;
-    })
-    .toBeTruthy();
-  const capture = await importCapture(
-    new Blob([
-      new Uint8Array(await readFile(join(firefox.downloads, archive))),
-    ]),
-  );
-  const content = JSON.stringify(inspectClipboard(capture.bytes).nodeChanges);
-  expect(content).toContain("Rendered with local JavaScript");
-  expect(content).toContain("বাংলা নকশা পরীক্ষা");
-  expect(content).toContain("IMAGE");
-  expect(content).not.toContain("fixture-secret");
-  expect(capture.scene.fonts).toContainEqual(
-    expect.objectContaining({
-      family: "Noto Sans Bengali",
-      resolution: "page",
-    }),
-  );
+  // Firefox can create the destination filename before writing the ZIP.
+  await expect(async () => {
+    const archive = (await readdir(firefox.downloads)).find((name) =>
+      name.endsWith(".snowyshot"),
+    );
+    if (!archive) throw new Error("Waiting for the capture download.");
+    const capture = await importCapture(
+      new Blob([
+        new Uint8Array(await readFile(join(firefox.downloads, archive))),
+      ]),
+    );
+    expect(capture.scene.frames[0]?.name).toBe(
+      "Offline design fixture (SnowyShot — Local file)",
+    );
+    const content = JSON.stringify(inspectClipboard(capture.bytes).nodeChanges);
+    expect(content).toContain("Rendered with local JavaScript");
+    expect(content).toContain("বাংলা নকশা পরীক্ষা");
+    expect(content).toContain("IMAGE");
+    expect(content).not.toContain("fixture-secret");
+    expect(capture.scene.fonts).toContainEqual(
+      expect.objectContaining({
+        family: "Noto Sans Bengali",
+        resolution: "page",
+      }),
+    );
+  }).toPass({ timeout: 10_000 });
 
   await firefox.go(page, localPage);
   expect(await firefox.toolbarText(page)).toBeNull();

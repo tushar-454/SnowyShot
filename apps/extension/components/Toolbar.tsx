@@ -335,6 +335,10 @@ export function Toolbar({
         const result = await engine.capture({
           roots,
           fullPage,
+          sourceLabel:
+            location.protocol === "file:"
+              ? "Local file"
+              : location.hostname.replace(/^www\./i, "") || "Webpage",
           signal,
           bundledFont,
           autoLayout: preferences.autoLayout,

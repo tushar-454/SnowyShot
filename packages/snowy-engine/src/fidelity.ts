@@ -9,8 +9,14 @@ type Blur = Extract<
     type: "FOREGROUND_BLUR" | "BACKGROUND_BLUR";
   }
 >;
+type Shadow = Extract<
+  NonNullable<FrameLayer["effects"]>[number],
+  { type: "DROP_SHADOW" | "INNER_SHADOW" }
+>;
 
-export function solidPaint(value: string): Paint | undefined {
+export function solidPaint(
+  value: string,
+): Extract<Paint, { type: "SOLID" }> | undefined {
   // Chromium serializes legacy sRGB colors to rgb()/rgba().
   const match =
     /^rgba?\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?), (\d+(?:\.\d+)?)(?:, ([\d.]+))?\)$/.exec(
@@ -100,7 +106,13 @@ export function layerCount(value: string) {
   return count;
 }
 
-export const blurPattern = /^blur\((\d+(?:\.\d+)?)px\)$/;
+export const blurPattern = /^blur\((?:(\d*\.?\d+(?:e[+-]?\d+)?)px|0)?\)$/i;
+
+export const backdropFilter = (css: CSSStyleDeclaration) =>
+  css.backdropFilter ||
+  css.getPropertyValue("-webkit-backdrop-filter") ||
+  "none";
+
 export function readBlur(
   css: CSSStyleDeclaration,
   warn: (message: string) => void,
@@ -108,27 +120,46 @@ export function readBlur(
   const effects: Blur[] = [];
   for (const [value, type] of [
     [css.filter, "FOREGROUND_BLUR"],
-    [css.backdropFilter, "BACKGROUND_BLUR"],
+    [backdropFilter(css), "BACKGROUND_BLUR"],
   ] as const) {
-    const tokens = filters(value);
+    const tokens = filters(value || "none");
+    let sigma = 0;
+    let selected = 0;
+    let unsupported = false;
     for (const token of tokens) {
       const match = blurPattern.exec(token);
-      if (match && Number(match[1]) > 0) {
-        // Figit uses twice the CSS Gaussian sigma for Figma radius.
-        effects.push({ type, radius: Number(match[1]) * 2, visible: true });
+      if (match) {
+        // Consecutive Gaussian blurs add variance, regardless of the order.
+        sigma = Math.hypot(sigma, Number(match[1] ?? 0));
+      } else {
+        selected = Math.max(selected, sigma);
+        sigma = 0;
+        unsupported ||= !(
+          type === "FOREGROUND_BLUR" && token.startsWith("drop-shadow(")
+        );
       }
     }
+    // Figit's clipboard radius is twice the CSS Gaussian sigma.
+    const radius = Math.max(selected, sigma) * 2;
+    if (radius > 0 && radius <= 1_000_000)
+      effects.push({ type, radius, visible: true });
     if (
-      tokens.some(
-        (token) =>
-          !blurPattern.test(token) &&
-          !(type === "FOREGROUND_BLUR" && token.startsWith("drop-shadow(")),
-      )
+      unsupported ||
+      radius > 1_000_000 ||
+      (radius > 0 && tokens.some((token) => !blurPattern.test(token)))
     )
       warn("Some CSS filter effects may differ in Figma.");
   }
+  if (effects.length > 1) {
+    warn(
+      "Figma supports one blur per layer. A layer with both CSS blurs kept its Layer Blur.",
+    );
+    effects.pop();
+  }
   return effects;
 }
+
+export const glassFill = solidPaint("rgba(255, 255, 255, 0.001)")!;
 
 export const length = (value: string, basis?: number) => {
   const match = /^(-?\d+(?:\.\d+)?)(px|%)$/.exec(value);
@@ -157,8 +188,31 @@ export type Decoration = Pick<
   | "cornerRadius"
   | "effects"
 > & {
-  behind: boolean;
+  /** CSS z-index for positioned generated boxes. */
+  zIndex?: number;
+  raster?: Blob;
 };
+
+function simpleBoxShadow(value: string): Shadow | undefined {
+  const match =
+    /^(rgba?\([^()]+\)) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px (-?[\d.]+)px$/.exec(
+      value,
+    );
+  if (!match?.[1]) return;
+  const [, colorText, x, y, blur, spread] = match;
+  const paint = solidPaint(colorText);
+  if (!paint) return;
+  return {
+    type: "DROP_SHADOW",
+    color: { ...paint.color, a: paint.opacity },
+    offset: { x: Number(x), y: Number(y) },
+    radius: Number(blur),
+    spread: Number(spread),
+    visible: true,
+    blendMode: "NORMAL",
+    showShadowBehindNode: false,
+  };
+}
 
 export function decoration(
   element: Element,
@@ -166,6 +220,7 @@ export function decoration(
   pseudo: "::before" | "::after",
   warn: (message: string) => void,
   computed: CSSStyleDeclaration = getComputedStyle(element, pseudo),
+  rasterPaint = false,
 ): Decoration | undefined {
   const css = computed;
   if (
@@ -180,25 +235,32 @@ export function decoration(
     warn("Some CSS-generated pseudo-elements were omitted.");
     return undefined;
   };
-  const behind = css.zIndex === "-1";
+  const zIndex = css.zIndex === "auto" ? 0 : Number(css.zIndex);
+  const shadow = rasterPaint ? undefined : simpleBoxShadow(css.boxShadow);
+  const transparentHost =
+    !hasColor(host.backgroundColor) && host.backgroundImage === "none";
   if (
     !['""', "''"].includes(css.content) ||
     css.position !== "absolute" ||
     host.position === "static" ||
-    !(
-      ["auto", "0"].includes(css.zIndex) ||
-      (behind && host.isolation === "isolate")
-    ) ||
-    css.backgroundImage !== "none" ||
-    css.backdropFilter !== "none" ||
+    !Number.isSafeInteger(zIndex) ||
+    (zIndex < 0 &&
+      host.isolation !== "isolate" &&
+      host.zIndex === "auto" &&
+      !transparentHost) ||
+    backdropFilter(css) !== "none" ||
     css.maskImage !== "none" ||
     css.clipPath !== "none" ||
     css.mixBlendMode !== "normal" ||
-    css.boxShadow !== "none" ||
     css.rotate !== "none" ||
     css.scale !== "none" ||
     css.margin !== "0px" ||
     filters(css.filter).some((token) => !blurPattern.test(token))
+  )
+    return unsupported();
+  if (
+    !rasterPaint &&
+    (css.backgroundImage !== "none" || (css.boxShadow !== "none" && !shadow))
   )
     return unsupported();
 
@@ -249,30 +311,36 @@ export function decoration(
   )
     return unsupported();
 
-  const fill = solidPaint(css.backgroundColor);
-  if (!fill && hasColor(css.backgroundColor)) return unsupported();
-  const stroke = top ? solidPaint(css.borderTopColor) : undefined;
+  const fill = rasterPaint ? undefined : solidPaint(css.backgroundColor);
+  if (!rasterPaint && !fill && hasColor(css.backgroundColor))
+    return unsupported();
+  const stroke =
+    !rasterPaint && top ? solidPaint(css.borderTopColor) : undefined;
   if (
-    top !== right ||
-    top !== bottom ||
-    top !== left ||
-    (top &&
-      (!stroke ||
-        css.borderStyle !== "solid" ||
-        css.borderRightColor !== css.borderTopColor ||
-        css.borderBottomColor !== css.borderTopColor ||
-        css.borderLeftColor !== css.borderTopColor))
+    !rasterPaint &&
+    (top !== right ||
+      top !== bottom ||
+      top !== left ||
+      (top &&
+        (!stroke ||
+          css.borderStyle !== "solid" ||
+          css.borderRightColor !== css.borderTopColor ||
+          css.borderBottomColor !== css.borderTopColor ||
+          css.borderLeftColor !== css.borderTopColor)))
   )
     return unsupported();
-  if (!fill && !stroke) return;
-  const radius = length(css.borderTopLeftRadius, Math.min(width, height));
+  if (!rasterPaint && !fill && !stroke && !shadow) return;
+  const radius = rasterPaint
+    ? 0
+    : length(css.borderTopLeftRadius, Math.min(width, height));
   if (
     radius === undefined ||
-    [
-      css.borderTopRightRadius,
-      css.borderBottomRightRadius,
-      css.borderBottomLeftRadius,
-    ].some((value) => value !== css.borderTopLeftRadius)
+    (!rasterPaint &&
+      [
+        css.borderTopRightRadius,
+        css.borderBottomRightRadius,
+        css.borderBottomLeftRadius,
+      ].some((value) => value !== css.borderTopLeftRadius))
   )
     return unsupported();
   const m02 = x + (length(host.borderLeftWidth) ?? 0) + tx + matrix.e;
@@ -296,10 +364,10 @@ export function decoration(
     },
     fillPaints: fill ? [fill] : [],
     strokePaints: stroke ? [stroke] : [],
-    strokeWeight: top,
+    strokeWeight: rasterPaint ? 0 : top,
     cornerRadius: Math.min(radius, width / 2, height / 2),
     opacity: Number(css.opacity),
-    effects: readBlur(css, warn),
-    behind,
+    effects: [...(shadow ? [shadow] : []), ...readBlur(css, warn)],
+    zIndex,
   };
 }

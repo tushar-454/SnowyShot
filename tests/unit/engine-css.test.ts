@@ -5,6 +5,7 @@ import {
   hasColor,
   layerCount,
   length,
+  readBlur,
   solidPaint,
 } from "../../packages/snowy-engine/src/fidelity";
 
@@ -52,5 +53,32 @@ describe("css value helpers", () => {
     expect(length("50%", 200)).toBe(100);
     expect(length("50%")).toBeUndefined();
     expect(length("auto")).toBeUndefined();
+  });
+
+  test("combines fractional Gaussian blur and omits zero-radius effects", () => {
+    const read = (filter: string, backdropFilter: string) =>
+      readBlur({ filter, backdropFilter } as CSSStyleDeclaration, () => {});
+    expect(read("blur(0px) blur() blur(0)", "none")).toEqual([]);
+    expect(read("blur(1.5px) blur(2px)", "none")).toEqual([
+      { type: "FOREGROUND_BLUR", visible: true, radius: 5 },
+    ]);
+    expect(read("none", "blur(3px) blur(4px)")).toEqual([
+      { type: "BACKGROUND_BLUR", visible: true, radius: 10 },
+    ]);
+    expect(read("blur(2px)", "blur(3px)")).toEqual([
+      { type: "FOREGROUND_BLUR", visible: true, radius: 4 },
+    ]);
+  });
+
+  test("keeps a single blur approximation for mixed chains and reports the limit", () => {
+    const warnings: string[] = [];
+    const css = {
+      filter: "none",
+      backdropFilter: "blur(3px) saturate(1.5) blur(4px)",
+    } as CSSStyleDeclaration;
+    expect(readBlur(css, (message) => warnings.push(message))).toEqual([
+      { type: "BACKGROUND_BLUR", visible: true, radius: 8 },
+    ]);
+    expect(warnings).toEqual(["Some CSS filter effects may differ in Figma."]);
   });
 });

@@ -60,7 +60,10 @@ test("selection, assets, full-page screenshot and responsive emulation", async (
     (await importCapture(await archiveFrom(page))).scene.frames.map(
       (frame) => frame.name,
     ),
-  ).toEqual(["h2", "h2"]);
+  ).toEqual([
+    "Alpha (SnowyShot — Local file)",
+    "Beta (SnowyShot — Local file)",
+  ]);
 
   // One click on the tool and one on the element copies it straight away.
   await expect(custom).toHaveAttribute("aria-pressed", "false");
@@ -72,9 +75,11 @@ test("selection, assets, full-page screenshot and responsive emulation", async (
   await expect(page.getByRole("button", { name: /^Capture \(/ })).toHaveCount(
     0,
   );
-  expect(
-    (await importCapture(await archiveFrom(page))).scene.frames,
-  ).toHaveLength(1);
+  const single = await importCapture(await archiveFrom(page));
+  expect(single.scene.title).toBe("Alpha");
+  expect(single.scene.frames.map((frame) => frame.name)).toEqual([
+    "Alpha (SnowyShot — Local file)",
+  ]);
 
   await page
     .getByRole("button", { name: "Asset grabber", exact: true })
@@ -114,8 +119,10 @@ test("selection, assets, full-page screenshot and responsive emulation", async (
     .getByRole("button", { name: "Capture details", exact: true })
     .click();
   expect(
-    (await importCapture(await archiveFrom(page))).scene.frames,
-  ).toHaveLength(1);
+    (await importCapture(await archiveFrom(page))).scene.frames.map(
+      (frame) => frame.name,
+    ),
+  ).toEqual(["Offline design fixture (SnowyShot — Local file)"]);
   expect(await page.evaluate(() => innerWidth)).toBe(originalWidth);
   // Escape closes the details panel first, then the frame.
   await page.keyboard.press("Escape");
@@ -211,6 +218,9 @@ test("the browser action grants activeTab on localhost without a host grant", as
     ).toBeVisible();
     const capture = await importCapture(await archiveFrom(page));
     expect(capture.scene.title).toBe("Localhost design fixture");
+    expect(capture.scene.frames[0]?.name).toBe(
+      "Localhost design fixture (SnowyShot — 127.0.0.1)",
+    );
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

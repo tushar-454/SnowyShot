@@ -225,7 +225,7 @@ export async function rasterizePseudo(
   mount: (element: HTMLElement) => HTMLElement,
   policy: Pick<ResourcePolicy, "signal" | "localFile">,
   imageUrl: string | undefined,
-  scale = 2,
+  omitFilter = false,
 ) {
   const css = getComputedStyle(host, which);
   const skip = new Set([
@@ -254,6 +254,7 @@ export async function rasterizePseudo(
     "counter-set",
     "display",
   ]);
+  if (omitFilter) skip.add("filter");
   let text = "";
   for (let i = 0; i < css.length; i++) {
     const name = css.item(i);
@@ -269,7 +270,7 @@ export async function rasterizePseudo(
   const temp = host.ownerDocument.createElement("div");
   temp.setAttribute(
     "style",
-    `${text}display:${display};position:absolute;left:0;top:0;margin:0;`,
+    `${text}display:${display};position:absolute;left:0;top:0;margin:0;${omitFilter ? "filter:none;" : ""}`,
   );
   if (imageUrl) {
     const image = host.ownerDocument.createElement("img");
@@ -282,7 +283,7 @@ export async function rasterizePseudo(
     const height = Math.ceil(temp.offsetHeight);
     if (width < 1 || height < 1)
       throw new Error("The generated box has no size.");
-    const blob = await rasterizeElement(temp, policy, { scale });
+    const blob = await rasterizeElement(temp, policy, { scale: 2 });
     return { blob, width: temp.offsetWidth, height: temp.offsetHeight };
   } finally {
     temp.remove();

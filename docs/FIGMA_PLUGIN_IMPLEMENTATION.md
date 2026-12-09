@@ -2,6 +2,12 @@
 
 Status: implemented and tested against a mock Figma API in Chrome. **Not verified in Figma Desktop.**
 
+## Shared-engine blur follow-up
+
+The shared engine keeps simple generated glows editable, including a foreground blur applied to the painted shape and its drop shadow together. The import regression checks those native effects in the mock Figma layer tree. Direct HTML imports continue to use the plugin’s viewport naming. Extension archives pass through the frame names stored in their Kiwi payloads.
+
+`pnpm test:figma` passed with 182 tests. All 41 Playwright cases passed across the E2E, offline, visual and benchmark projects against the Figma mock. After normalizing the clear glass fill to 0.1%, the targeted native glass and glow regression passed again against a fresh plugin build.
+
 ## Decisions
 
 - **One engine.** The plugin adds `toNativeScene` (`@snowyshot/engine/native`) and `convert({ includeFields: true })` to `packages/snowy-engine`; the Figma importer consumes that scene. No second converter exists. The extension's behavior and root commands are unchanged (extension e2e, offline and visual suites were re-run and passed with `SNOWY_CDP_INSTALL=1`).

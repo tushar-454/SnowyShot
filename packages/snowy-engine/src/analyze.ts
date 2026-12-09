@@ -2,6 +2,7 @@ import { describeElement } from "./audit";
 import { toBase64 } from "./bytes";
 import { controlSpec, isNativeLook } from "./controls";
 import {
+  backdropFilter,
   blurPattern,
   decoration,
   filters,
@@ -41,6 +42,7 @@ export interface Embed {
 
 export interface AnalyzeInput {
   roots: Element[];
+  fullPage: boolean;
   policy: ResourcePolicy;
   includeFields: boolean;
   shadowRootOf: (element: Element) => ShadowRoot | null;
@@ -151,7 +153,6 @@ function outlineLayer(
     strokeWeight: width,
     cornerRadius: radius > 0 ? radius + grow : 0,
     effects: [],
-    behind: false,
   };
 }
 
@@ -168,6 +169,35 @@ function simpleBackground(css: CSSStyleDeclaration) {
 
 export async function analyze(input: AnalyzeInput) {
   const { roots, policy, holder } = input;
+  if (!input.fullPage) {
+    for (const root of roots) {
+      for (
+        let ancestor = root.parentElement;
+        ancestor;
+        ancestor = ancestor.parentElement
+      ) {
+        const outsideGlow = (["::before", "::after"] as const).some(
+          (pseudo) => {
+            const style = getComputedStyle(ancestor, pseudo);
+            return (
+              !["none", "normal"].includes(style.content) &&
+              style.visibility === "visible" &&
+              style.opacity !== "0" &&
+              filters(style.filter).some(
+                (token) => Number(blurPattern.exec(token)?.[1]) > 0,
+              )
+            );
+          },
+        );
+        if (outsideGlow) {
+          policy.warn(
+            "The surrounding container has a decorative blur. Select that container to include the glow.",
+          );
+          break;
+        }
+      }
+    }
+  }
   const background = new Map<Element, string[]>();
   const raster = new Map<Element, Blob>();
   const boxRaster = new Map<Element, { blob: Blob; border: boolean }>();
@@ -276,6 +306,7 @@ export async function analyze(input: AnalyzeInput) {
     hostCss: CSSStyleDeclaration,
     which: "::before" | "::after",
     scope: Element,
+    generated: Decoration[],
   ) {
     const css = getComputedStyle(element, which);
     const tokens = parseContent(css.content);
@@ -294,14 +325,33 @@ export async function analyze(input: AnalyzeInput) {
         image && image.type === "url"
           ? await dataUrlOf(new URL(image.value, element.baseURI).href)
           : undefined;
+      const keepBlur =
+        empty &&
+        readBlur(css, policy.warn).some(
+          (effect) => effect.type === "FOREGROUND_BLUR",
+        );
+      const layer = keepBlur
+        ? decoration(element, hostCss, which, () => {}, css, true)
+        : undefined;
       const drawn = await rasterizePseudo(
         element,
         which,
         (node) => holder.mount(element.ownerDocument, node),
         policy,
         url,
+        !!layer,
       );
       take(drawn.blob, "Generated content");
+      if (layer) {
+        layer.raster = drawn.blob;
+        generated.push(layer);
+        notes.generatedImages++;
+        return true;
+      }
+      if (keepBlur)
+        policy.warn(
+          "A generated blur was drawn as an image and may be clipped in Figma.",
+        );
       const hostRect = element.getBoundingClientRect();
       const at = pseudoPosition(element, hostCss, which, css, drawn, hostRect);
       const final = element.ownerDocument.createElement("div");
@@ -810,7 +860,35 @@ export async function analyze(input: AnalyzeInput) {
         }
       }
       const effects = readBlur(css, policy.warn);
-      if (effects.length) blurs.set(element, effects);
+      if (
+        effects.length &&
+        css.visibility === "visible" &&
+        css.opacity !== "0"
+      ) {
+        blurs.set(element, effects);
+        if (effects.some((effect) => effect.type === "BACKGROUND_BLUR")) {
+          let hasOpaqueBackground = false;
+          for (
+            let ancestor = element.parentElement;
+            ancestor && scope.contains(ancestor);
+            ancestor = ancestor.parentElement
+          ) {
+            const style = getComputedStyle(ancestor);
+            if (backdropFilter(style) !== "none") {
+              policy.warn("Nested background blurs may differ in Figma.");
+              break;
+            }
+            if (solidPaint(style.backgroundColor)?.opacity === 1) {
+              hasOpaqueBackground = true;
+              break;
+            }
+          }
+          if (!input.fullPage && !hasOpaqueBackground)
+            policy.warn(
+              "Background blur uses the layers behind it. Select the shared container to include surrounding artwork.",
+            );
+        }
+      }
 
       // Generated content. Empty absolutely positioned boxes become frames;
       // anything with text becomes text layers.
@@ -846,7 +924,13 @@ export async function analyze(input: AnalyzeInput) {
             );
             if (layer) generated.push(layer);
             else if (unsupported) {
-              const drawn = await pseudoImage(element, css, pseudo, scope);
+              const drawn = await pseudoImage(
+                element,
+                css,
+                pseudo,
+                scope,
+                generated,
+              );
               if (!drawn)
                 policy.warn(
                   "Some CSS-generated pseudo-elements could not be drawn as shown.",
@@ -870,7 +954,10 @@ export async function analyze(input: AnalyzeInput) {
         generated.push(outline);
         frames.add(element);
       }
-      if (generated.length) decorations.set(element, generated);
+      if (generated.length) {
+        decorations.set(element, generated);
+        frames.add(element);
+      }
 
       if (/[ঀ-৿]/u.test(renderedText(element))) {
         bengaliFamilies.add(

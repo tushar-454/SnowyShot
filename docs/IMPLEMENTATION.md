@@ -89,6 +89,17 @@ Local evidence is in `test-results/extension-ux-chrome/` and `test-results/exten
 
 `pnpm check` passed with 192 tests, and `pnpm build:extension` succeeded. Chrome 158.0.8127.107 passed all 12 packaged Playwright checks across Chromium, offline and visual projects using the CDP installation harness. The new fixture confirmed the decoded Kiwi fills, native effects, editable layers and paint order without outbound requests. Paste and rendering in real Figma Design remain unverified.
 
+## Section names and editable blur
+
+- Extension capture frames use the selected section’s accessible label, first visible heading, readable ID or semantic tag, in that order. They add `(SnowyShot — hostname)` to the frame name and use `Local file` for local pages. Full-page and responsive captures use the document title. History and download filenames use the plain title. The version 1 archive format continues to store names through its existing fields.
+- Element capture wrappers let effects paint beyond the selected box. Authored overflow clipping and full-page viewport clipping still apply. A section selection includes the layers inside that selection, and the capture details suggest selecting the surrounding container when its generated glow is outside the selection.
+- The One Little Web Backlink Samples banner uses two absolutely positioned pseudo-elements on a transparent host, each with `z-index: -1`, a box shadow and CSS foreground blur. The old packaged extension omitted both editable glows. The converter now places those decorations below the panel and applies native Layer Blur to a frame containing each editable shape and its native drop shadow. Complex generated paint can use a local image fill inside an editable blur layer, as covered by the fixture’s gradient glow.
+- Uniform blurs in the same CSS chain combine using Gaussian variance. Glass keeps the captured paint and paint order behind it. An otherwise unpainted glass shape gets a 0.1% fill so its native Background Blur can render. Mixed chains and nested backdrop effects can differ from CSS. A single layer with both CSS blur types keeps foreground blur and emits a warning.
+
+Live Chrome captures of the original and rebuilt extensions are in `test-results/blur-live/`, with source screenshots, `.snowyshot` files and decoded Kiwi logs. The rebuilt capture named the banner from its heading, disabled wrapper clipping and stored native blur radii of 100 and 400 with editable shadow shapes under the effects. The inner-panel capture excluded both glows and reported that the surrounding container has decorative blur. The radius mapping follows Figit’s existing convention. Visual falloff and paste behavior in real Figma Design remain unverified pending a Design session.
+
+Verification passed `pnpm check` with 248 tests, Chromium and Firefox builds, 20 Chromium checks, 2 extension visual checks, 3 offline checks, 15 fidelity checks and 2 packaged Firefox checks. The offline regression asserts the raw Kiwi effects, including the clear glass fill and the two shadowed glows. The Figma plugin verification used the mock API.
+
 ## Floating toolbar and engine fidelity phase
 
 Plan: [superpowers/plans/2026-12-09-floating-toolbar-and-engine-fidelity.md](superpowers/plans/2026-12-09-floating-toolbar-and-engine-fidelity.md). Two streams ran in isolated worktrees and were merged by patch.

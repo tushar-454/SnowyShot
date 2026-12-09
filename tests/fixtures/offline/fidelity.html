@@ -7,13 +7,13 @@
       margin: 24px;
       font: 16px sans-serif;
     }
-    section {
+    section[aria-label="Campaign"] {
       position: relative;
       width: 520px;
       height: 460px;
       isolation: isolate;
     }
-    section::before {
+    section[aria-label="Campaign"]::before {
       content: "";
       position: absolute;
       left: 24px;
@@ -72,6 +72,69 @@
     img {
       filter: blur(3px);
     }
+    #backlink-samples {
+      position: relative;
+      width: 500px;
+      height: 330px;
+      margin: 80px 40px 160px;
+    }
+    #backlink-samples::before,
+    #backlink-samples::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+    }
+    #backlink-samples::before {
+      inset: 130px auto auto -28px;
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      background: #f9ebd3;
+      box-shadow: 24px -15px 125px 50px #f9ebd3;
+      filter: blur(50px);
+    }
+    #backlink-samples::after {
+      inset: 10px -20px auto auto;
+      width: 100px;
+      height: 150px;
+      background: rgb(36 122 252 / 70%);
+      box-shadow: -40px 40px 100px 40px rgb(36 122 252 / 50%);
+      filter: blur(200px);
+    }
+    .preview-panel {
+      position: relative;
+      top: 35px;
+      margin: 0 45px;
+      padding: 18px;
+      border-radius: 14px;
+      background: rgb(234 236 240 / 30%);
+    }
+    #transparent-glass {
+      position: absolute;
+      bottom: 12px;
+      left: 35px;
+      width: 120px;
+      height: 34px;
+      border-radius: 8px;
+      backdrop-filter: blur(0px) blur(1.5px) blur(2px);
+    }
+    #authored-clip {
+      position: relative;
+      width: 100px;
+      height: 55px;
+      overflow: hidden;
+    }
+    #authored-clip::before {
+      content: "";
+      position: absolute;
+      left: -10px;
+      top: 5px;
+      width: 60px;
+      height: 40px;
+      background: linear-gradient(to right, #ed84ef, #525bd9);
+      filter: blur(8px);
+    }
   </style>
   <section aria-label="Campaign">
     <aside></aside>
@@ -91,5 +154,12 @@
         src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='blue'/%3E%3C/svg%3E"
       />
     </article>
+  </section>
+  <section id="backlink-samples">
+    <div class="preview-panel">
+      <h2>Backlink examples</h2>
+      <div id="authored-clip"></div>
+    </div>
+    <div id="transparent-glass"></div>
   </section>
 </html>

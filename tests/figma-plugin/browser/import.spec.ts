@@ -77,6 +77,28 @@ test("imports a transparent page with native glass, glows and timeline dots", as
       node.effects?.some((effect) => effect.type === "LAYER_BLUR"),
     ).length,
   ).toBeGreaterThanOrEqual(3);
+  for (const [name, width, radius, spread] of [
+    ["::before", 130, 100, 50],
+    ["::after", 100, 400, 40],
+  ] as const) {
+    const glow = nodes.find((node) => node.name === name && node.w === width);
+    expect(glow?.effects).toContainEqual(
+      expect.objectContaining({ type: "LAYER_BLUR", radius }),
+    );
+    expect(glow?.props.clipsContent).toBe(false);
+    expect(glow?.children?.[0]).toMatchObject({
+      effects: [expect.objectContaining({ type: "DROP_SHADOW", spread })],
+    });
+  }
+  const transparentGlass = nodes.find(
+    (node) => node.name === "div#transparent-glass",
+  );
+  expect(transparentGlass?.effects).toContainEqual(
+    expect.objectContaining({ type: "BACKGROUND_BLUR", radius: 5 }),
+  );
+  expect(transparentGlass?.fills).toEqual([
+    expect.objectContaining({ opacity: expect.closeTo(0.001, 5) }),
+  ]);
   expect(plugin.canaryHits).toEqual([]);
   expect(plugin.outbound).toEqual([]);
 });

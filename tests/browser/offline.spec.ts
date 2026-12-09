@@ -194,7 +194,13 @@ test("editable Figma captures preserve transparent wrappers, glows and timeline 
     const { scene, nodes } = toNativeScene(doc);
     const root = nodes[scene.roots[0] ?? -1];
     expect(root?.type).toBe("FRAME");
-    return { nodes, root, warnings: capture.scene.warnings };
+    return {
+      doc,
+      nodes,
+      root,
+      meta: capture.scene,
+      warnings: capture.scene.warnings,
+    };
   };
   const select = async (selector: string) => {
     await extension.open(page, "select");
@@ -216,7 +222,11 @@ test("editable Figma captures preserve transparent wrappers, glows and timeline 
 
   await select('section[aria-label="Campaign"]');
   const section = await read("shared-container");
-  expect(section.root).toMatchObject({ fills: [] });
+  expect(section.root).toMatchObject({
+    fills: [],
+    clips: false,
+    name: "Campaign (SnowyShot — Local file)",
+  });
   expect(section.warnings).not.toContain(
     "Some CSS-generated pseudo-elements were omitted.",
   );
@@ -263,9 +273,87 @@ test("editable Figma captures preserve transparent wrappers, glows and timeline 
       node.type === "TEXT" && node.characters === "Editable blurred text",
   );
   expect(text?.parent).toBe(byBlur("LAYER_BLUR", 4));
+  expect(section.nodes[text!.parent]).toMatchObject({ fills: [] });
   expect(byBlur("LAYER_BLUR", 6)).toBeGreaterThan(0);
   expect(section.nodes[byBlur("LAYER_BLUR", 6)]).toMatchObject({
     fills: [expect.objectContaining({ type: "IMAGE" })],
+  });
+
+  await select(".preview-panel");
+  const preview = await read("preview-panel");
+  expect(preview.warnings).toContain(
+    "The surrounding container has a decorative blur. Select that container to include the glow.",
+  );
+  expect(
+    preview.doc.nodeChanges.flatMap((node) => node.effects ?? []),
+  ).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ radius: 100 })]),
+  );
+
+  await select("#backlink-samples");
+  const banner = await read("backlink-banner");
+  expect(banner.meta.title).toBe("Backlink examples");
+  expect(banner.meta.frames[0]?.name).toBe(
+    "Backlink examples (SnowyShot — Local file)",
+  );
+  expect(banner.doc.nodeChanges[2]).toMatchObject({
+    name: banner.meta.frames[0]?.name,
+    frameMaskDisabled: true,
+  });
+  const kiwiNodes = banner.doc.nodeChanges;
+  const panelLayer = kiwiNodes.find((node) =>
+    node.name?.includes("preview-panel"),
+  );
+  expect(panelLayer?.parentIndex).toBeDefined();
+  for (const [name, radius, spread] of [
+    ["::before", 100, 50],
+    ["::after", 400, 40],
+  ] as const) {
+    const glow = kiwiNodes.find(
+      (node) =>
+        node.name === name &&
+        node.effects?.some((effect) => effect.radius === radius),
+    );
+    expect(glow).toMatchObject({
+      frameMaskDisabled: true,
+      effects: [{ type: "FOREGROUND_BLUR", radius, visible: true }],
+      parentIndex: { guid: panelLayer?.parentIndex?.guid },
+    });
+    expect(
+      glow!.parentIndex!.position < panelLayer!.parentIndex!.position,
+    ).toBe(true);
+    expect(
+      kiwiNodes.find(
+        (node) => node.parentIndex?.guid.localID === glow?.guid.localID,
+      ),
+    ).toMatchObject({
+      fillPaints: [expect.objectContaining({ type: "SOLID" })],
+      effects: [expect.objectContaining({ type: "DROP_SHADOW", spread })],
+    });
+  }
+  const clip = kiwiNodes.find((node) => node.name?.includes("#authored-clip"));
+  expect(clip?.frameMaskDisabled).toBe(false);
+  expect(
+    kiwiNodes.find(
+      (node) => node.parentIndex?.guid.localID === clip?.guid.localID,
+    ),
+  ).toMatchObject({
+    name: "::before",
+    effects: [{ type: "FOREGROUND_BLUR", radius: 16, visible: true }],
+    fillPaints: [expect.objectContaining({ type: "IMAGE" })],
+  });
+  const glassLayer = kiwiNodes.find(
+    (node) => node.name === "div#transparent-glass",
+  );
+  expect(glassLayer).toMatchObject({
+    frameMaskDisabled: true,
+    effects: [{ type: "BACKGROUND_BLUR", radius: 5, visible: true }],
+    fillPaints: [
+      expect.objectContaining({
+        type: "SOLID",
+        opacity: expect.closeTo(0.001, 5),
+      }),
+    ],
   });
 
   const fullPage = async () => {
@@ -274,7 +362,11 @@ test("editable Figma captures preserve transparent wrappers, glows and timeline 
       .click();
   };
   await fullPage();
-  expect((await read("transparent-page")).root).toMatchObject({ fills: [] });
+  expect((await read("transparent-page")).root).toMatchObject({
+    fills: [],
+    clips: true,
+    name: "Capture fidelity (SnowyShot — Local file)",
+  });
   await page.addStyleTag({
     content: "body { background: rgb(12 34 56 / 50%); }",
   });

@@ -15,6 +15,7 @@ import {
 import { toHex } from "./bytes";
 import { validateLayers } from "./clipboard";
 import {
+  glassFill,
   pageCanvas,
   solidPaint,
   type Decoration,
@@ -30,7 +31,7 @@ import {
 } from "./resources";
 import {
   captureBounds,
-  elementName,
+  captureNames,
   maxCaptureBytes,
   sceneSchema,
   type Capture,
@@ -63,6 +64,8 @@ type FrameRequest = {
   roots: Element[];
   fullPage: boolean;
   autoLayout: boolean;
+  /** Display label supplied by the extension for its top-level capture frames. */
+  sourceLabel?: string;
   /**
    * Trusted offline imports of local HTML files set this. Live capture masks
    * passwords, card numbers, one-time codes and fields that use
@@ -221,6 +224,7 @@ interface RunContext {
   frames: {
     element: Element;
     name: string;
+    title: string;
     width: number;
     height: number;
     x: number;
@@ -276,9 +280,7 @@ export class SnowyEngine {
     request.progress("Analyzing webpage", 5);
     const frames = roots.map((element) => ({
       element,
-      name: request.fullPage
-        ? (document.title.trim() || "Webpage").slice(0, 200)
-        : elementName(element),
+      ...captureNames(element, request.fullPage, request.sourceLabel),
       ...captureBounds(element, request.fullPage),
       x: 0,
       y: 0,
@@ -341,6 +343,7 @@ export class SnowyEngine {
     request.progress("Extracting DOM and computed styles", 15);
     const analysis = await analyze({
       roots,
+      fullPage: request.fullPage,
       policy,
       includeFields: Boolean(request.includeFields),
       shadowRootOf: request.shadowRoot ?? pageShadowRoot(),
@@ -415,9 +418,18 @@ export class SnowyEngine {
         if (wrapper.type !== "FRAME") continue;
         const paint = canvases[index]?.paint;
         wrapper.fillPaints = paint ? [paint] : [];
+        if (index < frames.length && !request.fullPage)
+          wrapper.frameMaskDisabled = true;
       }
-      const generatedHosts = new Map<FrameNode, Decoration[]>();
+      const generatedHosts = new Map<
+        FrameNode,
+        { element: Element; specs: Decoration[] }
+      >();
       const stacking = new Map<Layer, number>();
+      const glass: Extract<
+        Layer,
+        { type: "FRAME" | "ROUNDED_RECTANGLE" | "VECTOR" }
+      >[] = [];
       const owners = new Map(
         wrappers.map((node, index) => [node.guid.localID, index]),
       );
@@ -532,10 +544,9 @@ export class SnowyEngine {
               outside(entry.rect, rootRect(root)),
           });
         if (entry.tag === "#text") continue;
-        if (analysis.decorations.size) {
+        if (analysis.decorations.size && css.position !== "static") {
           const z = Number(css.zIndex);
-          if (css.position !== "static")
-            stacking.set(node, z < 0 ? 1 : z > 0 ? 3 : 2);
+          stacking.set(node, z < 0 ? z : z > 0 ? z + 1 : 1);
         }
         if (
           node.type === "FRAME" ||
@@ -544,6 +555,10 @@ export class SnowyEngine {
           node.type === "TEXT"
         ) {
           const effects = analysis.blurs.get(element);
+          const hasBackdrop = effects?.some(
+            (effect) => effect.type === "BACKGROUND_BLUR",
+          );
+          if (hasBackdrop && node.type !== "TEXT") glass.push(node);
           if (
             effects?.length ||
             node.effects?.some(
@@ -560,6 +575,22 @@ export class SnowyEngine {
               ),
               ...(effects ?? []),
             ];
+            if (
+              node.type === "FRAME" &&
+              (hasBackdrop ||
+                (effects?.length && node.effects.length === effects.length))
+            ) {
+              const [paint, other] = node.fillPaints ?? [];
+              // Figit adds a white carrier with alpha and opacity both set to 1%.
+              // Own CSS solid fills have a separate opacity and full color alpha.
+              if (
+                !other &&
+                paint?.type === "SOLID" &&
+                paint.opacity === 0.01 &&
+                paint.color.a === 0.01
+              )
+                node.fillPaints = [];
+            }
           }
         }
         if (node.type !== "FRAME") continue;
@@ -573,7 +604,7 @@ export class SnowyEngine {
         )
           node.frameMaskDisabled = false;
         const generated = analysis.decorations.get(element);
-        if (generated) generatedHosts.set(node, generated);
+        if (generated) generatedHosts.set(node, { element, specs: generated });
 
         if (embeddedHosts.has(element)) {
           let scopeHosts = hosts.get(root);
@@ -694,6 +725,16 @@ export class SnowyEngine {
           target.fillPaints = [...(target.fillPaints ?? []), ...paints];
         request.signal.throwIfAborted();
       }
+      for (const node of glass)
+        if (
+          !node.fillPaints?.some(
+            (paint) =>
+              paint.visible !== false &&
+              paint.opacity > 0 &&
+              (paint.type !== "SOLID" || paint.color.a > 0),
+          )
+        )
+          node.fillPaints = [glassFill];
       if (generatedHosts.size) {
         const children = new Map<number, Layer[]>();
         for (const node of nodes) {
@@ -707,10 +748,14 @@ export class SnowyEngine {
           (id, node) => Math.max(id, node.guid.localID),
           0,
         );
-        for (const [host, specs] of generatedHosts) {
+        for (const [host, { element, specs }] of generatedHosts) {
           request.signal.throwIfAborted();
           const siblings = children.get(host.guid.localID) ?? [];
-          for (const { behind, ...spec } of specs) {
+          if (specs.some(({ zIndex }) => zIndex !== undefined && zIndex !== 0))
+            siblings.sort(
+              (a, b) => (stacking.get(a) ?? 0) - (stacking.get(b) ?? 0),
+            );
+          for (const { zIndex, raster, ...spec } of specs) {
             const layer: FrameNode = {
               ...spec,
               guid: { sessionID: host.guid.sessionID, localID: ++nextId },
@@ -724,12 +769,64 @@ export class SnowyEngine {
               stackMode: "NONE",
               stackPositioning: "ABSOLUTE",
             };
-            const boundary = behind ? 0 : spec.name === "::before" ? 2 : 3;
-            const index = siblings.findIndex(
-              (sibling) => (stacking.get(sibling) ?? 0) >= boundary,
+            if (raster) {
+              try {
+                layer.fillPaints = [
+                  await imagePaint(
+                    raster,
+                    "STRETCH",
+                    result.document,
+                    imageCache,
+                  ),
+                ];
+                request.signal.throwIfAborted();
+              } catch (error) {
+                request.signal.throwIfAborted();
+                warn(
+                  `A generated blur could not be embedded (${String(error).slice(0, 100)}).`,
+                );
+                continue;
+              }
+            }
+            const foreground = layer.effects?.filter(
+              (effect) => effect.type === "FOREGROUND_BLUR",
             );
-            siblings.splice(index < 0 ? siblings.length : index, 0, layer);
+            const shadows = layer.effects?.filter(
+              (effect) => effect.type === "DROP_SHADOW",
+            );
             nodes.push(layer);
+            if (foreground?.length && shadows?.length) {
+              // CSS filters the shape and its box shadow together.
+              nodes.push({
+                ...layer,
+                name: "Glow shape",
+                guid: { sessionID: host.guid.sessionID, localID: ++nextId },
+                parentIndex: { guid: layer.guid, position: "0" },
+                transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+                frameMaskDisabled: false,
+                opacity: 1,
+                effects: shadows,
+              });
+              layer.fillPaints = [];
+              layer.strokePaints = [];
+              layer.strokeWeight = 0;
+              layer.effects = foreground;
+            }
+            const order =
+              zIndex === undefined ? 1 : zIndex < 0 ? zIndex : zIndex + 1;
+            stacking.set(layer, order);
+            const index = siblings.findIndex((sibling) => {
+              const other = stacking.get(sibling) ?? 0;
+              return (
+                other > order || (other === order && spec.name === "::before")
+              );
+            });
+            siblings.splice(index < 0 ? siblings.length : index, 0, layer);
+            if (spec.name === "::before" || spec.name === "::after") {
+              const names = synthetic.get(element) ?? new Set<string>();
+              names.add(spec.name);
+              synthetic.set(element, names);
+            }
           }
           for (const [index, child] of siblings.entries())
             if (child.parentIndex) child.parentIndex.position = String(index);
@@ -858,7 +955,7 @@ export class SnowyEngine {
         0,
       );
       const scene = sceneSchema.parse({
-        title: frames[0]?.name || "Webpage",
+        title: frames[0]?.title || "Webpage",
         created: new Date().toISOString(),
         frames: frames.map(({ name, width, height, x, y }) => ({
           name,
@@ -1069,7 +1166,6 @@ function materialize(
         strokeWeight: box.strokeWeight,
         cornerRadius: Math.min(box.radius, width / 2, height / 2),
         effects: [],
-        behind: false,
       };
       const list = analysis.decorations.get(spec.host) ?? [];
       list.push(layer);
