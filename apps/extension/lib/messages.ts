@@ -51,6 +51,15 @@ export const requests = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("screen.status") }),
   z.strictObject({ kind: z.literal("shortcuts") }),
+  z.strictObject({
+    kind: z.literal("screenshot.open"),
+    png: z
+      .string()
+      .max(45_000_000)
+      .regex(/^[A-Za-z0-9+/]*={0,2}$/),
+    width: z.number().int().min(1).max(100_000),
+    height: z.number().int().min(1).max(100_000),
+  }),
   z.strictObject({ kind: z.literal("emulate"), device: emulation.nullable() }),
   z.strictObject({ kind: z.literal("media.download"), url: resource }),
   z.strictObject({
@@ -79,6 +88,7 @@ type ResponseValue = {
   "screen.capture": string;
   "screen.status": boolean;
   shortcuts: chrome.commands.Command[];
+  "screenshot.open": boolean;
   emulate: undefined;
   "media.download": number;
   "media.status": {

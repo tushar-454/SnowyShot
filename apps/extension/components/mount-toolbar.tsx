@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Toolbar } from "./Toolbar";
 import { pageCommand, type Action } from "../lib/messages";
 import css from "../ui.css?inline";
+import toolbarCss from "./toolbar/toolbar.css?inline";
 
 export function mountToolbar() {
   const scope = globalThis as typeof globalThis & {
@@ -16,7 +17,7 @@ export function mountToolbar() {
     "all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important;";
   const shadow = host.attachShadow({ mode: "open" });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(css);
+  sheet.replaceSync(`${css}\n${toolbarCss}`);
   shadow.adoptedStyleSheets = [sheet];
   const mount = document.createElement("div");
   shadow.append(mount);

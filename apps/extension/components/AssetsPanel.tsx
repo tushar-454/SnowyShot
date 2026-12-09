@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import JSZip from "jszip";
 import {
   Download,
   Search,
@@ -15,6 +14,7 @@ import {
   type Asset,
 } from "../lib/assets";
 import { copyText, describe, saveBlob } from "../lib/actions";
+import { downloadAsset, readAsset, zipAssets } from "../lib/asset-actions";
 import { send } from "../lib/messages";
 
 type Props = {
@@ -38,7 +38,13 @@ function assetLabel(source: string) {
   }
 }
 
-function AssetThumbnail({ asset }: { asset: Asset }) {
+export function AssetThumbnail({
+  asset,
+  size = 48,
+}: {
+  asset: Asset;
+  size?: number;
+}) {
   const [url, setUrl] = useState("");
   const image = asset.element;
   useEffect(() => {
@@ -57,8 +63,8 @@ function AssetThumbnail({ asset }: { asset: Asset }) {
         .catch(() => {});
     } else if (image.complete && image.naturalWidth) {
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 48;
-      const scale = 48 / Math.max(image.naturalWidth, image.naturalHeight);
+      canvas.width = canvas.height = size;
+      const scale = size / Math.max(image.naturalWidth, image.naturalHeight);
       const width = image.naturalWidth * scale;
       const height = image.naturalHeight * scale;
       try {
@@ -66,8 +72,8 @@ function AssetThumbnail({ asset }: { asset: Asset }) {
           .getContext("2d")
           ?.drawImage(
             image,
-            (48 - width) / 2,
-            (48 - height) / 2,
+            (size - width) / 2,
+            (size - height) / 2,
             width,
             height,
           );
@@ -84,7 +90,7 @@ function AssetThumbnail({ asset }: { asset: Asset }) {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [asset, image]);
+  }, [asset, image, size]);
   return url ? (
     <img className="ss-asset-thumb" src={url} alt="" />
   ) : (
@@ -161,67 +167,20 @@ export function AssetsPanel({ media, initialFilter = "All", report }: Props) {
       if (!lifetime.signal.aborted) setBusy(false);
     }
   };
-  const getBlob = (asset: Asset) =>
-    assetBlob(
-      asset,
-      AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]),
-    );
+  const getBlob = (asset: Asset) => readAsset(asset, lifetime.signal);
   const download = (asset: Asset, index: number) =>
     run(async () => {
-      if (media) {
-        if (
-          /^https?:|^file:/i.test(asset.source) &&
-          !/\.(m3u8|mpd)(?:[?#]|$)/i.test(asset.source) &&
-          !(
-            asset.element instanceof HTMLMediaElement && asset.element.mediaKeys
-          )
-        ) {
-          setProgress("Starting download…");
-          setJob(
-            await send({ kind: "media.download", url: asset.source }, 120_000),
-          );
-          return;
-        }
-        if (
-          !/^(data:|blob:)/.test(asset.source) ||
-          (asset.element instanceof HTMLMediaElement && asset.element.mediaKeys)
-        )
-          throw new Error(
-            "This source has no supported direct file. Protected media and segmented streams are excluded.",
-          );
-      }
-      const blob = await getBlob(asset);
-      lifetime.signal.throwIfAborted();
-      saveBlob(blob, assetFileName(asset, blob, index));
-      report("Asset download started.");
+      if (media) setProgress("Starting download…");
+      const result = await downloadAsset(asset, index, lifetime.signal);
+      if ("job" in result) setJob(result.job);
+      else report("Asset download started.");
     });
   const pack = () =>
     run(async () => {
-      const zip = new JSZip();
-      const names = new Set<string>();
-      let bytes = 0;
-      let failed = 0;
-      for (const [i, item] of (assets ?? [])
-        .filter((asset) => selected.includes(asset.id))
-        .entries()) {
-        try {
-          const blob = await getBlob(item);
-          if (bytes + blob.size > 50 * 1024 * 1024)
-            throw new Error("ZIP budget exceeded.");
-          bytes += blob.size;
-          const name = assetFileName(item, blob, i);
-          const unique = names.has(name) ? `${i + 1}-${name}` : name;
-          names.add(unique);
-          zip.file(unique, await blob.arrayBuffer());
-        } catch {
-          lifetime.signal.throwIfAborted();
-          failed++;
-        }
-      }
-      if (!names.size)
-        throw new Error("The selected assets were unavailable offline.");
-      const blob = await zip.generateAsync({ type: "blob" });
-      lifetime.signal.throwIfAborted();
+      const { blob, failed } = await zipAssets(
+        (assets ?? []).filter((asset) => selected.includes(asset.id)),
+        lifetime.signal,
+      );
       saveBlob(blob, "snowyshot-assets.zip");
       report(
         failed

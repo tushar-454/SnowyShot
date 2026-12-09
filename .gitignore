@@ -10,3 +10,6 @@ dist-ui/
 dist-main/
 dist-frame/
 artifacts/
+
+# Reference recording, not part of the product
+figshot-overview.mp4

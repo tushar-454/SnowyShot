@@ -23,9 +23,9 @@ In Figma Desktop choose **Plugins → Development → Import plugin from manifes
 
 1. Open the extension’s **Details** and enable **Allow access to file URLs**.
 2. Open your HTML file directly in the browser. You can use [the bundled fixture](tests/fixtures/offline/index.html).
-3. Open SnowyShot and choose **Capture full page to Figma** or **Capture element to Figma**. For multiple elements, use **Figma actions → Select multiple elements**, click the elements, and finish with **Capture selection**.
+3. Open SnowyShot. The floating bar appears at the bottom of the page. Click **Full page** to capture everything in one click, or click **Custom** and then an element. Shift+click several elements and finish with **Capture (n)**.
 4. Once SnowyShot reports **Copied to Figma**, paste into a Figma Design document. If automatic copying fails, use **Copy to Figma**. Open **Capture details** to review conversion warnings.
-5. To keep a portable copy, choose **Save** under **Capture details** or **Figma actions**. Open the file later in **Settings → Capture library**.
+5. To keep a portable copy, choose **More tools → Last capture details → Save**. Open the file later in **Settings → Capture library**.
 
 Capture works offline. Figma may need its own connectivity and fonts.
 

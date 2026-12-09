@@ -12,10 +12,40 @@ export const tools = [
   "Screenshot",
   "Media",
   "Settings",
+  "Font",
 ] as const;
 export type Tool = (typeof tools)[number];
-export const figmaModes = ["full", "single", "multiple"] as const;
-export type FigmaMode = (typeof figmaModes)[number];
+/** Tools that sit on the floating bar and can be switched off from the menu. */
+export const toggleableTools = [
+  "Responsive",
+  "Assets",
+  "Font",
+  "Measure",
+  "Screenshot",
+] as const satisfies readonly Tool[];
+/** Tools that live in the more-tools menu below the separator. */
+export const extraTools = [
+  "Inspect",
+  "Typography",
+  "Color",
+  "Contrast",
+  "Media",
+] as const satisfies readonly Tool[];
+export const toolLabels: Record<Tool, string> = {
+  Figma: "Capture to Figma",
+  Inspect: "Inspect CSS",
+  Measure: "Measure",
+  Assets: "Asset Grabber",
+  Typography: "Typography",
+  Color: "Color picker",
+  Contrast: "Contrast",
+  Responsive: "Responsive",
+  Screenshot: "Screenshot",
+  Media: "Media",
+  Settings: "Settings",
+  Font: "Font Inspect",
+};
+const figmaModes = ["full", "single", "multiple"] as const;
 export const colorFormats = ["HEX", "RGB", "RGBA", "HSL", "HSLA"] as const;
 
 export const settingsSchema = z.strictObject({
@@ -28,6 +58,7 @@ export const settingsSchema = z.strictObject({
   format: z.enum(["png", "jpeg", "webp"]),
   screenshotOutput: z.enum(["download", "copy", "preview"]).default("preview"),
   colorFormat: z.enum(colorFormats).default("HEX"),
+  /** Kept so saved backups still validate; the floating bar no longer reads it. */
   figmaMode: z.enum([...figmaModes, "last"]).default("full"),
   quality: z.number().int().min(10).max(100),
   highResolution: z.boolean(),

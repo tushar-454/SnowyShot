@@ -10,12 +10,25 @@ type Entry = {
   created: string;
 };
 type Payload = { hash: string; blob: Blob };
+type Shot = {
+  id: string;
+  png: Blob;
+  width: number;
+  height: number;
+  created: number;
+};
 class CaptureDatabase extends Dexie {
   captures!: Table<Entry, string>;
   payloads!: Table<Payload, string>;
+  screenshots!: Table<Shot, string>;
   constructor() {
     super("SnowyShot");
     this.version(1).stores({ captures: "id,created,hash", payloads: "hash" });
+    this.version(2).stores({
+      captures: "id,created,hash",
+      payloads: "hash",
+      screenshots: "id,created",
+    });
   }
 }
 export const db = new CaptureDatabase();
@@ -88,3 +101,22 @@ export async function libraryBytes() {
   });
   return size;
 }
+
+const maxShots = 4;
+/** Holds a screenshot for the preview tab. Only the newest few are kept. */
+export async function stashScreenshot(shot: Omit<Shot, "id" | "created">) {
+  const id = crypto.randomUUID();
+  await db.transaction("rw", db.screenshots, async () => {
+    await db.screenshots.add({ ...shot, id, created: Date.now() });
+    const stale = await db.screenshots
+      .orderBy("created")
+      .reverse()
+      .offset(maxShots)
+      .primaryKeys();
+    await db.screenshots.bulkDelete(stale);
+  });
+  return id;
+}
+
+export const readScreenshot = (id: string) => db.screenshots.get(id);
+export const deleteScreenshot = (id: string) => db.screenshots.delete(id);

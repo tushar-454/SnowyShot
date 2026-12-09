@@ -9,7 +9,13 @@ import {
   toNativeScene,
   type KiwiDocument,
 } from "../../packages/snowy-engine/src/native";
-import { expect, test, offlineFixture, archiveFrom } from "./fixtures";
+import {
+  expect,
+  test,
+  offlineFixture,
+  archiveFrom,
+  openMore,
+} from "./fixtures";
 
 test("file URL works offline with local CSS, JavaScript, fonts, vectors and image fills", async ({
   extension,
@@ -35,7 +41,7 @@ test("file URL works offline with local CSS, JavaScript, fonts, vectors and imag
     "Local same-origin frame",
   );
   await extension.open(page);
-  await page.getByRole("button", { name: "Inspect", exact: true }).click();
+  await openMore(page, "Inspect CSS");
   await page.locator("#card-alpha h2").hover();
   await expect(
     page.getByRole("region", { name: "Inspect panel" }),
@@ -83,11 +89,10 @@ test("file URL works offline with local CSS, JavaScript, fonts, vectors and imag
   });
   expect(html).toMatch(/data-buffer/);
 
-  await page
-    .getByRole("button", { name: "Screenshot viewport", exact: true })
-    .click();
+  const shotTab = context.waitForEvent("page");
+  await page.getByRole("button", { name: "Screenshot", exact: true }).click();
   await expect(
-    page.getByRole("img", { name: /Screenshot preview/ }),
+    (await shotTab).getByRole("img", { name: /Screenshot, \d+ by \d+ pixels/ }),
   ).toBeVisible();
 
   await options.reload();

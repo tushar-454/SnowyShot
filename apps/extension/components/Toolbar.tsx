@@ -1,44 +1,20 @@
 import { toBase64 } from "@snowyshot/engine/bytes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { create } from "zustand";
-import {
-  AudioLines,
-  Camera,
-  ChevronDown,
-  ChevronUp,
-  Clipboard,
-  Download,
-  FileImage,
-  Layers3,
-  GripVertical,
-  Image as ImageIcon,
-  Monitor,
-  MousePointer2,
-  Pipette,
-  Ruler,
-  ScanLine,
-  Settings2,
-  Snowflake,
-  SunMoon,
-  Type,
-  X,
-} from "lucide-react";
+import { Clipboard, Download, X } from "lucide-react";
 import { SnowyEngine, type Capture } from "@snowyshot/engine";
 import { exportCapture } from "@snowyshot/engine/archive";
-import { type Action, type Rect, send } from "../lib/messages";
+import { type Action, type Rect, emulation, send } from "../lib/messages";
 import {
   type Settings,
-  type FigmaMode,
-  figmaModes,
   type Tool,
   defaults,
   getSettings,
   setSettings as setStoredSettings,
-  tools,
 } from "../lib/settings";
 import {
   bundledFont,
   copyCapture,
+  copyImage,
   copyText,
   describe,
   localFile,
@@ -48,100 +24,60 @@ import {
 import { colorValue, pixelPicker } from "../lib/color";
 import { deepTarget } from "../lib/inspect";
 import { region, screenshot } from "../lib/screenshot";
-import { AssetsPanel } from "./AssetsPanel";
-import { ColorPanel } from "./ColorPanel";
-import { Highlights, Inspector } from "./Inspector";
-import { Responsive } from "./Responsive";
+import { pageSnapshot } from "../lib/snapshot";
+import { AssetGrabber } from "./toolbar/AssetGrabber";
+import { Bar } from "./toolbar/Bar";
+import { ExtraPanel, type ExtraId } from "./toolbar/ExtraPanel";
+import { fontFacts, hasText } from "./toolbar/geometry";
+import { MoreMenu, type MoreChoice } from "./toolbar/MoreMenu";
+import { FontTip, Highlights, MeasureOverlay } from "./toolbar/overlays";
+import {
+  type Device,
+  Pill,
+  type PillState,
+  ResponsivePill,
+  deviceLabel,
+  presets,
+} from "./toolbar/Pill";
+import { Popover } from "./toolbar/Popover";
+import { ResponsiveFrame } from "./toolbar/ResponsiveFrame";
+import {
+  ScreenshotMenu,
+  ShotPreview,
+  type ShotChoice,
+} from "./toolbar/ShotPopovers";
+import { type BarId, barItems } from "./toolbar/tools";
 
-const glyphs = {
-  Figma: Layers3,
-  Inspect: MousePointer2,
-  Measure: Ruler,
-  Assets: ImageIcon,
-  Typography: Type,
-  Color: Pipette,
-  Contrast: SunMoon,
-  Responsive: Monitor,
-  Screenshot: Camera,
-  Media: AudioLines,
-  Settings: Settings2,
-};
-
-type Work = { stage: string; percent?: number };
 type Point = { x: number; y: number };
-type Mode = "pick" | "single" | "multiple" | "region" | "element" | "pixels";
+type Mode =
+  "single" | "region" | "element" | "font" | "measure" | "pick" | "pixels";
+type Active = BarId | ExtraId | null;
 type Shot = Awaited<ReturnType<typeof screenshot>>;
-const useToolbar = create<{
-  open: boolean;
-  tool: Tool;
-  toggle: (open: boolean, tool?: Tool) => void;
-}>((set) => ({
-  open: false,
-  tool: "Figma",
-  toggle: (open, tool) => set((state) => ({ open, tool: tool ?? state.tool })),
-}));
-const clamp = (point: Point) => ({
-  x: Math.min(Math.max(point.x, 8), Math.max(8, innerWidth - 71)),
-  y: Math.min(Math.max(point.y, 8), Math.max(8, innerHeight - 60)),
-});
+type Outcome =
+  | { kind: "copied" }
+  | { kind: "done"; text: string }
+  | { kind: "retry"; text: string }
+  | { kind: "error"; text: string };
+type Work = { stage: string; percent?: number };
+type Frames = { html: string; notes: string[] };
+
 const screenshotName = (shot: Shot) =>
   `snowyshot-${shot.width}x${shot.height}.${shot.blob.type.split("/")[1] || "png"}`;
-
-async function copyShot(shot: Shot) {
-  if (!navigator.clipboard || typeof ClipboardItem === "undefined")
-    throw new Error(
-      "Image clipboard needs a secure page. Save the image instead.",
-    );
-  await navigator.clipboard.write([
-    new ClipboardItem({ "image/png": shot.png }),
-  ]);
-}
-
-function ShotPreview({
-  shot,
-  report,
-}: {
-  shot: Shot;
-  report: (message: string) => void;
-}) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    const objectUrl = URL.createObjectURL(shot.blob);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [shot]);
-  return (
-    <div className="ss-preview">
-      {url && (
-        <img
-          src={url}
-          alt={`Screenshot preview, ${shot.width} by ${shot.height} pixels`}
-        />
-      )}
-      <div className="ss-row">
-        <button
-          onClick={(event) => {
-            if (event.nativeEvent.isTrusted)
-              saveBlob(shot.blob, screenshotName(shot));
-          }}
-        >
-          <Download size={15} /> Save image
-        </button>
-        <button
-          onClick={(event) => {
-            if (!event.nativeEvent.isTrusted) return;
-            void copyShot(shot).then(
-              () => report("Image copied."),
-              (error) => report(describe(error)),
-            );
-          }}
-        >
-          <Clipboard size={15} /> Copy image
-        </button>
-      </div>
-    </div>
-  );
-}
+const extras: Active[] = [
+  "inspect",
+  "typography",
+  "color",
+  "contrast",
+  "media",
+  "tokens",
+];
+const isExtra = (active: Active): active is ExtraId => extras.includes(active);
+const splitDevices = [
+  { ...presets.mobile, label: "Mobile 375×812" },
+  { ...presets.tablet, label: "Tablet 768×1024" },
+  { ...presets.desktop, label: "Desktop 1440×900" },
+];
+const editable = "input,textarea,select,[role=textbox]";
 
 export function Toolbar({
   host,
@@ -150,40 +86,36 @@ export function Toolbar({
   host: HTMLElement;
   listen: (handler: (action: Action) => void) => () => void;
 }) {
-  const { open, tool, toggle } = useToolbar();
-  const [lastMode, setLastMode] = useState<FigmaMode>("full");
-  const lastModeRef = useRef<FigmaMode>("full");
+  const [open, setOpen] = useState(false);
+  const dock = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<Settings>(defaults);
-  const [collapsed, collapse] = useState(false);
-  const [position, setPosition] = useState(() => ({
-    x: Math.max(8, innerWidth - 71),
-    y: 64,
-  }));
-  const positionRef = useRef(position);
-  const drag = useRef<{ origin: Point; position: Point }>(null);
-  const active = useRef<AbortController | null>(null);
-  const discardStatus = useRef(false);
-  const selectionSession = useRef(0);
+  const [active, setActive] = useState<Active>(null);
+  const [menu, setMenu] = useState<"more" | "shot" | "device" | null>(null);
   const [mode, setMode] = useState<Mode>();
   const [hover, setHover] = useState<Element>();
   const [selected, select] = useState<Element[]>([]);
+  const [pointer, setPointer] = useState<Point>();
   const [regionBox, setRegionBox] = useState<Rect>();
   const [capture, setCapture] = useState<Capture>();
-  const [shot, setShot] = useState<Shot>();
-  const [menu, setMenu] = useState<"Figma" | "Screenshot" | "Color">();
   const [details, showDetails] = useState(false);
-  const [copyNeeded, needCopy] = useState(false);
-  const [sample, setSample] = useState<string>();
-  const dropper = useRef<AbortController | null>(null);
+  const [shot, setShot] = useState<Shot>();
   const [work, setWork] = useState<Work>();
-  const [message, report] = useState("");
-  const [commands, setCommands] = useState<chrome.commands.Command[]>([]);
-  const [tooltip, setTooltip] = useState<{ label: string; top: number }>();
-  const [fonts, showFonts] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const [toast, report] = useState("");
+  const [sample, setSample] = useState<string>();
+  const [device, setDevice] = useState<Device>({
+    kind: "mobile",
+    ...presets.mobile,
+  });
+  const [frames, setFrames] = useState<Frames>();
+  const [frameEls, setFrameEls] = useState<HTMLIFrameElement[]>([]);
+  const job = useRef<AbortController | null>(null);
+  const dropper = useRef<AbortController | null>(null);
+  const discard = useRef(false);
+  const session = useRef(0);
   const startRegion = useRef<Point | null>(null);
   const regionSurface = useRef<HTMLDivElement>(null);
-  const rail = useRef<HTMLDivElement>(null);
-  const [railHeight, setRailHeight] = useState(0);
+  const lastFrame = useRef(0);
 
   useEffect(() => {
     const changed = (
@@ -191,196 +123,143 @@ export function Toolbar({
       area?: string,
     ) => {
       if (changes && area !== "local") return;
-      const mode = changes?.lastFigmaMode?.newValue;
-      if (figmaModes.some((item) => item === mode)) {
-        lastModeRef.current = mode as FigmaMode;
-        setLastMode(lastModeRef.current);
-      }
       if (changes && !changes.settings) return;
       void getSettings().then(setSettings, (error) => report(describe(error)));
     };
     changed();
-    void chrome.storage.local.get(["toolbarPosition", "lastFigmaMode"]).then(
-      ({ toolbarPosition, lastFigmaMode }) => {
-        if (figmaModes.some((mode) => mode === lastFigmaMode)) {
-          lastModeRef.current = lastFigmaMode as FigmaMode;
-          setLastMode(lastModeRef.current);
-        }
-        if (
-          toolbarPosition &&
-          typeof toolbarPosition === "object" &&
-          "x" in toolbarPosition &&
-          "y" in toolbarPosition &&
-          typeof toolbarPosition.x === "number" &&
-          typeof toolbarPosition.y === "number" &&
-          Number.isFinite(toolbarPosition.x) &&
-          Number.isFinite(toolbarPosition.y)
-        ) {
-          const point = clamp({ x: toolbarPosition.x, y: toolbarPosition.y });
-          positionRef.current = point;
-          setPosition(point);
-        }
+    void chrome.storage.local.get("customViewport").then(
+      ({ customViewport }) => {
+        const parsed = emulation.safeParse(customViewport);
+        if (parsed.success)
+          setDevice((previous) =>
+            previous.kind === "custom"
+              ? { kind: "custom", ...parsed.data }
+              : previous,
+          );
       },
-      (error) => report(describe(error)),
+      () => {},
     );
     chrome.storage.onChanged.addListener(changed);
-    const resize = () => setPosition(clamp(positionRef.current));
-    window.addEventListener("resize", resize);
     return () => {
-      window.removeEventListener("resize", resize);
       chrome.storage.onChanged.removeListener(changed);
-      active.current?.abort();
+      job.current?.abort();
       dropper.current?.abort();
     };
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    let live = true;
-    void send({ kind: "shortcuts" }).then(
-      (commands) => {
-        if (live) setCommands(commands);
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!selected.length && !hover) return;
+    if (!hover && !selected.length) return;
     const observer = new MutationObserver(() => {
       if (hover && !hover.isConnected) setHover(undefined);
       if (selected.some((element) => !element.isConnected))
         select(selected.filter((element) => element.isConnected));
     });
     observer.observe(document, { childList: true, subtree: true });
+    for (const element of frameEls)
+      if (element.contentDocument)
+        observer.observe(element.contentDocument, {
+          childList: true,
+          subtree: true,
+        });
     return () => observer.disconnect();
-  }, [selected, hover]);
+  }, [selected, hover, frameEls]);
 
   useEffect(() => {
     if (
-      !message ||
+      !toast ||
       work ||
-      !/^(CSS copied|Color copied:|Copied |Image copied|Screenshot download started|Asset download started)/.test(
-        message,
+      !/^(CSS copied|Color copied:|Copied |Image copied|Screenshot download started|Asset|ZIP|Font styles|Source URL|SVG copied|Download started|Token copied|Selector copied|Dimensions copied|CSS (declaration|value) copied|Capture cancelled)/.test(
+        toast,
       )
     )
       return;
-    const timer = setTimeout(() => report(""), 10_000);
+    const timer = setTimeout(() => report(""), 6000);
     return () => clearTimeout(timer);
-  }, [message, work]);
+  }, [toast, work]);
 
+  // A finished capture shows its result for a moment, then the bar returns.
+  const settle = useRef<() => void>(() => {});
   useEffect(() => {
-    if (!rail.current) return;
-    const observer = new ResizeObserver((entries) =>
-      setRailHeight(entries[0]?.contentRect.height ?? 0),
-    );
-    observer.observe(rail.current);
-    return () => observer.disconnect();
-  }, [open]);
+    if (!outcome || (outcome.kind !== "copied" && outcome.kind !== "done"))
+      return;
+    const timer = setTimeout(() => settle.current(), 2200);
+    return () => clearTimeout(timer);
+  }, [outcome]);
 
-  const cancel = useCallback(() => {
-    selectionSession.current++;
-    active.current?.abort(new DOMException("Capture cancelled.", "AbortError"));
+  const clearPick = useCallback(() => {
+    session.current++;
     dropper.current?.abort();
     dropper.current = null;
     setMode(undefined);
     setHover(undefined);
+    setPointer(undefined);
     setRegionBox(undefined);
     select([]);
-    setMenu(undefined);
-    setTooltip(undefined);
     startRegion.current = null;
   }, []);
 
-  const close = useCallback(() => {
-    discardStatus.current = true;
-    cancel();
+  /** Leaves every tool: aborts work, drops overlays, closes popovers. */
+  const exit = useCallback(() => {
+    job.current?.abort(new DOMException("Capture cancelled.", "AbortError"));
+    clearPick();
+    setActive(null);
+    setMenu(null);
+    setOutcome(undefined);
+    setWork(undefined);
     showDetails(false);
-    setSample(undefined);
-    setCapture(undefined);
     setShot(undefined);
+    setSample(undefined);
+    setFrames(undefined);
+    setFrameEls([]);
+  }, [clearPick]);
+
+  const close = useCallback(() => {
+    discard.current = true;
+    exit();
     report("");
-    toggle(false);
-    if (tool === "Responsive" || tool === "Screenshot")
-      void send({ kind: "emulate", device: null }).catch(() => {});
-  }, [cancel, toggle, tool]);
+    setOpen(false);
+    void send({ kind: "emulate", device: null }).catch(() => {});
+  }, [exit]);
 
-  const switchTool = useCallback(
-    (next: Tool) => {
-      if (active.current && next !== "Settings") return false;
-      if (
-        (tool === "Responsive" || tool === "Screenshot") &&
-        next !== "Responsive" &&
-        next !== "Screenshot"
-      ) {
-        void send({ kind: "emulate", device: null }).catch((error) =>
-          report(describe(error)),
-        );
-      }
-      if (next === "Settings") {
-        void chrome.runtime
-          .openOptionsPage()
-          .catch((error) => report(describe(error)));
-        return false;
-      }
-      cancel();
-      showDetails(false);
-      showFonts(false);
-      report("");
-      collapse(false);
-      toggle(true, next);
-      return true;
-    },
-    [cancel, toggle, tool],
-  );
+  const cancelPick = useCallback(() => {
+    job.current?.abort(new DOMException("Capture cancelled.", "AbortError"));
+    clearPick();
+    setOutcome(undefined);
+    setWork(undefined);
+  }, [clearPick]);
 
-  const rememberMode = useCallback((next: FigmaMode) => {
-    if (lastModeRef.current === next) return;
-    lastModeRef.current = next;
-    setLastMode(next);
-    void chrome.storage.local
-      .set({ lastFigmaMode: next })
-      .catch((error) => report(describe(error)));
-  }, []);
-  const begin = useCallback(
-    (next: Mode) => {
-      if (next === "single" || next === "multiple") rememberMode(next);
-      setHover(undefined);
-      setRegionBox(undefined);
-      select([]);
-      setMode(next);
-      setMenu(undefined);
-      report("");
-    },
-    [rememberMode],
-  );
+  useEffect(() => {
+    settle.current = () => {
+      if (active === "responsive") setOutcome(undefined);
+      else exit();
+    };
+  }, [active, exit]);
 
   const task = useCallback(
     async (
       initial: string,
       operation: (signal: AbortSignal) => Promise<void>,
     ) => {
-      if (active.current) {
+      if (job.current) {
         report("A capture is already in progress.");
         return;
       }
       const controller = new AbortController();
-      active.current = controller;
-      discardStatus.current = false;
+      job.current = controller;
+      discard.current = false;
       setWork({ stage: initial });
+      setOutcome(undefined);
       report("");
       try {
         await operation(controller.signal);
       } catch (error) {
-        if (!discardStatus.current)
-          report(
-            controller.signal.aborted ? "Capture cancelled." : describe(error),
-          );
+        if (controller.signal.aborted) {
+          if (!discard.current) report("Capture cancelled.");
+        } else if (!discard.current) {
+          setOutcome({ kind: "error", text: describe(error) });
+        }
       } finally {
-        active.current = null;
+        job.current = null;
         setWork(undefined);
       }
     },
@@ -388,22 +267,17 @@ export function Toolbar({
   );
 
   const makeCapture = useCallback(
-    (fullPage: boolean, elements: Element[] = selected) => {
-      if (active.current) return;
-      if (fullPage) rememberMode("full");
-      setMenu(undefined);
-      setTooltip(undefined);
+    (fullPage: boolean, elements: Element[]) => {
+      if (job.current) return;
+      setMenu(null);
       showDetails(false);
-      needCopy(false);
-      select([]);
-      setMode(undefined);
-      setHover(undefined);
+      clearPick();
       setCapture(undefined);
       void task("Analyzing webpage", async (signal) => {
         const preferences = await getSettings();
         signal.throwIfAborted();
         const roots = fullPage
-          ? [document.body || document.documentElement]
+          ? [elements[0] ?? document.body ?? document.documentElement]
           : elements.filter((element) => element.isConnected);
         if (!roots.length)
           throw new Error("Select an element that is still on the page.");
@@ -422,20 +296,23 @@ export function Toolbar({
         });
         signal.throwIfAborted();
         setCapture(result);
-        setWork({ stage: "Copying Figma design", percent: 100 });
-        let feedback: string;
+        setWork({ stage: "Copying to clipboard", percent: 100 });
+        let copied = true;
         try {
           await copyCapture(result);
-          feedback = "Copied to Figma. Ready to paste.";
         } catch {
           signal.throwIfAborted();
-          needCopy(true);
-          showDetails(true);
-          feedback =
-            "Clipboard unavailable. Focus this tab and use Copy to Figma.";
+          copied = false;
         }
         signal.throwIfAborted();
-        report(feedback);
+        setOutcome(
+          copied
+            ? { kind: "copied" }
+            : {
+                kind: "retry",
+                text: "Clipboard unavailable. Focus this tab, then retry.",
+              },
+        );
         if (preferences.history) {
           try {
             await send({
@@ -444,50 +321,80 @@ export function Toolbar({
               bytes: toBase64(result.bytes),
             });
           } catch (error) {
-            report(`${feedback} History could not save it. ${describe(error)}`);
+            report(`History could not save it. ${describe(error)}`);
           }
         }
       });
     },
-    [rememberMode, selected, task],
+    [clearPick, task],
   );
+
+  const retryCopy = useCallback(() => {
+    if (!capture) return;
+    void copyCapture(capture).then(
+      () => setOutcome({ kind: "copied" }),
+      (error) =>
+        setOutcome({
+          kind: "retry",
+          text: `Clipboard unavailable. ${describe(error)}`,
+        }),
+    );
+  }, [capture]);
 
   const makeScreenshot = useCallback(
     (kind: "viewport" | "full" | "crop", rect?: Rect) => {
-      if (active.current) return;
-      setMode(undefined);
-      setMenu(undefined);
-      setTooltip(undefined);
+      if (job.current) return;
+      setMenu(null);
       showDetails(false);
-      setHover(undefined);
-      select([]);
-      setRegionBox(undefined);
+      clearPick();
       setShot(undefined);
       void task("Capturing screenshot", async (signal) => {
         const preferences = await getSettings();
         signal.throwIfAborted();
         const result = await screenshot(host, kind, rect, preferences, signal);
         signal.throwIfAborted();
-        setShot(result);
         if (preferences.screenshotOutput === "download") {
           saveBlob(result.blob, screenshotName(result));
-          report("Screenshot download started.");
+          setOutcome({ kind: "done", text: "Screenshot saved" });
         } else if (preferences.screenshotOutput === "copy") {
           try {
-            await copyShot(result);
+            await copyImage(result.png);
             signal.throwIfAborted();
-            report("Image copied.");
+            setOutcome({ kind: "copied" });
           } catch (error) {
             signal.throwIfAborted();
-            showDetails(true);
+            setShot(result);
             report(
               `Could not copy the image. Save it or retry. ${describe(error)}`,
             );
+            setOutcome(undefined);
           }
-        } else showDetails(true);
+        } else {
+          try {
+            await send(
+              {
+                kind: "screenshot.open",
+                png: toBase64(new Uint8Array(await result.png.arrayBuffer())),
+                width: result.width,
+                height: result.height,
+              },
+              40_000,
+            );
+            signal.throwIfAborted();
+            setOutcome({
+              kind: "done",
+              text: "Screenshot opened in a new tab",
+            });
+          } catch (error) {
+            signal.throwIfAborted();
+            setShot(result);
+            report(`Could not open the preview tab. ${describe(error)}`);
+            setOutcome(undefined);
+          }
+        }
       });
     },
-    [host, task],
+    [clearPick, host, task],
   );
 
   const screenshotElement = useCallback(
@@ -509,27 +416,30 @@ export function Toolbar({
   const copyColor = useCallback(
     (value: string) => {
       const formatted = colorValue(value, settings.colorFormat);
-      const session = selectionSession.current;
+      const current = session.current;
       setSample(value);
       void copyText(formatted).then(
         () => {
-          if (selectionSession.current === session)
-            report(`Color copied: ${formatted}`);
+          if (session.current === current) report(`Color copied: ${formatted}`);
         },
         (error) => {
-          if (selectionSession.current !== session) return;
-          showDetails(true);
-          report(describe(error));
+          if (session.current === current) report(describe(error));
         },
       );
     },
     [settings.colorFormat],
   );
 
-  const pickColor = () => {
+  const pickColor = useCallback(() => {
     const Picker = pixelPicker();
+    const begin = () => {
+      setMode("pick");
+      report(
+        "Pixel picker unavailable. Click an element to sample its text color.",
+      );
+    };
     if (!Picker) {
-      begin("pick");
+      setMode("pick");
       return;
     }
     const controller = new AbortController();
@@ -547,18 +457,182 @@ export function Toolbar({
             (error as Error).name === "AbortError"
           )
             return;
-          begin("pick");
-          report(
-            "Pixel picker unavailable. Click an element to sample its text color.",
-          );
+          begin();
         },
       )
       .finally(() => {
         if (dropper.current !== controller) return;
         dropper.current = null;
-        setMode((mode) => (mode === "pixels" ? undefined : mode));
+        setMode((current) => (current === "pixels" ? undefined : current));
       });
-  };
+  }, [copyColor]);
+
+  const startResponsive = useCallback(
+    (preferred?: Device) => {
+      exit();
+      try {
+        const snapshot = pageSnapshot(document, new AbortController().signal);
+        if (snapshot.notes.length) report(snapshot.notes.join(" "));
+        setFrames(snapshot);
+        setActive("responsive");
+        if (preferred) setDevice(preferred);
+      } catch (error) {
+        report(describe(error));
+      }
+    },
+    [exit],
+  );
+
+  const pickInFrame = useCallback(() => {
+    clearPick();
+    setOutcome(undefined);
+    setMode("single");
+  }, [clearPick]);
+
+  const captureFrame = useCallback(() => {
+    const body =
+      frameEls[Math.min(lastFrame.current, frameEls.length - 1)]
+        ?.contentDocument?.body;
+    if (!body) {
+      report("The frame is still loading.");
+      return;
+    }
+    makeCapture(true, [body]);
+  }, [frameEls, makeCapture]);
+
+  const chooseDevice = useCallback(
+    (next: Device) => {
+      clearPick();
+      setOutcome(undefined);
+      setDevice(next);
+      if (next.kind === "custom")
+        void chrome.storage.local
+          .set({
+            customViewport: {
+              width: next.width,
+              height: next.height,
+              deviceScaleFactor: 1,
+              mobile: false,
+            },
+          })
+          .catch(() => {});
+    },
+    [clearPick],
+  );
+
+  const toggleTool = useCallback(
+    (tool: Tool, shown: boolean) => {
+      void getSettings()
+        .then((current) =>
+          setStoredSettings({
+            ...current,
+            hidden: shown
+              ? current.hidden.filter((item) => item !== tool)
+              : [...new Set([...current.hidden, tool])],
+          }),
+        )
+        .catch((error) => report(describe(error)));
+      const names: Partial<Record<Tool, Active>> = {
+        Responsive: "responsive",
+        Assets: "assets",
+        Font: "font",
+        Measure: "measure",
+        Screenshot: "screenshot",
+      };
+      if (!shown && names[tool] === active) exit();
+    },
+    [active, exit],
+  );
+
+  const activate = useCallback(
+    (id: BarId, withShift = false, restart = false) => {
+      if (job.current) return;
+      if (id === "screenshot" && withShift) {
+        const opening = menu !== "shot";
+        exit();
+        if (opening) setMenu("shot");
+        return;
+      }
+      if (active === id && !restart && id !== "full" && id !== "screenshot") {
+        exit();
+        return;
+      }
+      exit();
+      switch (id) {
+        case "custom":
+          setActive("custom");
+          setMode("single");
+          break;
+        case "full":
+          setActive("full");
+          makeCapture(true, []);
+          break;
+        case "responsive":
+          startResponsive();
+          break;
+        case "font":
+          setActive("font");
+          setMode("font");
+          break;
+        case "assets":
+          setActive("assets");
+          break;
+        case "measure":
+          setActive("measure");
+          setMode("measure");
+          break;
+        case "screenshot":
+          setActive("screenshot");
+          makeScreenshot("viewport");
+          break;
+      }
+    },
+    [active, exit, makeCapture, makeScreenshot, menu, startResponsive],
+  );
+
+  const showExtra = useCallback(
+    (id: ExtraId) => {
+      exit();
+      setActive(id);
+      if (id === "color") pickColor();
+      else if (id === "inspect" || id === "typography" || id === "contrast")
+        setMode("pick");
+    },
+    [exit, pickColor],
+  );
+
+  const choose = useCallback(
+    (choice: MoreChoice) => {
+      if (choice === "settings") {
+        setMenu(null);
+        void chrome.runtime
+          .openOptionsPage()
+          .catch((error) => report(describe(error)));
+      } else if (choice === "hide") close();
+      else if (choice === "details") {
+        setMenu(null);
+        showDetails(true);
+      } else if (choice === "shots") {
+        exit();
+        setMenu("shot");
+      } else showExtra(choice);
+    },
+    [close, exit, showExtra],
+  );
+
+  const shotChoice = useCallback(
+    (choice: ShotChoice) => {
+      setMenu(null);
+      setActive("screenshot");
+      if (choice === "viewport") makeScreenshot("viewport");
+      else if (choice === "full") makeScreenshot("full");
+      else {
+        clearPick();
+        setMode(choice === "area" ? "region" : "element");
+      }
+    },
+    [clearPick, makeScreenshot],
+  );
 
   useEffect(
     () =>
@@ -568,105 +642,134 @@ export function Toolbar({
           return;
         }
         if (action === "open" || action === "toggle") {
-          toggle(true);
-          collapse(false);
+          setOpen(true);
           return;
         }
         if (action === "cancel") {
-          cancel();
+          exit();
           return;
         }
+        setOpen(true);
         if (action === "screenshot" || action === "screenshot-full") {
-          if (switchTool("Screenshot"))
-            makeScreenshot(action === "screenshot" ? "viewport" : "full");
-          return;
-        }
-        if (
-          action === "inspect" ||
-          action === "measure" ||
-          action === "color"
-        ) {
-          const next =
-            action === "inspect"
-              ? "Inspect"
-              : action === "measure"
-                ? "Measure"
-                : "Color";
-          if (switchTool(next)) begin("pick");
-          return;
-        }
-        if (!switchTool("Figma")) return;
-        if (action === "capture") makeCapture(true);
-        else begin("single");
+          exit();
+          setActive("screenshot");
+          makeScreenshot(action === "screenshot" ? "viewport" : "full");
+        } else if (action === "inspect" || action === "color")
+          showExtra(action);
+        else if (action === "measure") activate("measure", false, true);
+        else if (action === "capture") activate("full", false, true);
+        else activate("custom", false, true);
       }),
-    [
-      listen,
-      open,
-      close,
-      switchTool,
-      makeCapture,
-      makeScreenshot,
-      begin,
-      cancel,
-      toggle,
-    ],
+    [listen, open, close, exit, makeScreenshot, showExtra, activate],
   );
 
   useEffect(() => {
     if (!open) return;
+    const hidden = (id: BarId) => {
+      const tool = barItems.find((item) => item.id === id)?.hides;
+      return !!tool && settings.hidden.includes(tool);
+    };
     const shortcut = (event: KeyboardEvent) => {
       if (!event.isTrusted) return;
+      const inField = event
+        .composedPath()
+        .some(
+          (node) =>
+            node instanceof Element &&
+            (node.matches(editable) ||
+              (node instanceof HTMLElement && node.isContentEditable)),
+        );
       if (event.key === "Escape") {
-        if (mode || active.current || selected.length || menu || details) {
+        if (
+          menu ||
+          mode ||
+          job.current ||
+          selected.length ||
+          active ||
+          outcome ||
+          details ||
+          shot ||
+          toast
+        ) {
           event.preventDefault();
           event.stopPropagation();
-          cancel();
-          showDetails(false);
-          host.shadowRoot
-            ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-            ?.focus();
+          if (menu) setMenu(null);
+          else if (details) showDetails(false);
+          else if (active === "responsive" && (mode || outcome || work))
+            cancelPick();
+          else if (toast && !active && !mode && !outcome) report("");
+          else exit();
         } else if (event.composedPath().includes(host)) close();
-      } else if (
-        !event.repeat &&
-        !event.isComposing &&
-        !event.ctrlKey &&
-        !event.metaKey &&
+        return;
+      }
+      if (
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        inField
+      )
+        return;
+      if (
         event.altKey &&
         event.shiftKey &&
-        event.key.toUpperCase() === settings.shortcut &&
-        !event
-          .composedPath()
-          .some(
-            (node) =>
-              node instanceof Element &&
-              (node.matches("input,textarea,select,[role=textbox]") ||
-                (node instanceof HTMLElement && node.isContentEditable)),
-          )
+        event.key.toUpperCase() === settings.shortcut
       ) {
-        if (!switchTool("Figma")) return;
         event.preventDefault();
         event.stopPropagation();
-        begin("single");
+        activate("custom");
+        return;
       }
+      if (event.altKey || event.shiftKey) return;
+      const id = barItems.find(
+        (item) => item.key.toLowerCase() === event.key.toLowerCase(),
+      )?.id;
+      if (!id || hidden(id)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      activate(id);
     };
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
   }, [
-    begin,
-    cancel,
+    activate,
+    active,
+    cancelPick,
     close,
     details,
+    exit,
     host,
     menu,
     mode,
     open,
+    outcome,
     selected.length,
+    settings.hidden,
     settings.shortcut,
-    switchTool,
+    shot,
+    toast,
+    work,
   ]);
 
+  // Clicks outside the open menu close it without being swallowed.
+  useEffect(() => {
+    if (!menu) return;
+    const away = (event: PointerEvent) => {
+      if (!event.composedPath().includes(host)) setMenu(null);
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [host, menu]);
+
+  const framed = active === "responsive";
   useEffect(() => {
     if (!open || !mode || mode === "pixels") return;
+    const targets: Window[] = framed
+      ? frameEls.flatMap((element) =>
+          element.contentWindow ? [element.contentWindow] : [],
+        )
+      : [window];
+    if (!targets.length) return;
     let frame = 0;
     const point = (event: PointerEvent) => ({
       x: event.clientX,
@@ -687,11 +790,19 @@ export function Toolbar({
       if (!event.isTrusted || withinControls(event)) return;
       const position = point(event);
       const element = mode === "region" ? undefined : deepTarget(event);
+      if (framed)
+        lastFrame.current = Math.max(
+          0,
+          frameEls.findIndex((item) => item.contentWindow === event.view),
+        );
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (mode === "region") {
           if (startRegion.current)
             setRegionBox(region(startRegion.current, position));
+        } else if (mode === "font") {
+          setHover(element && hasText(element) ? element : undefined);
+          setPointer(position);
         } else setHover(element);
       });
     };
@@ -732,133 +843,183 @@ export function Toolbar({
       stop(event);
       const element = deepTarget(event);
       if (!element || mode === "region") return;
-      if (mode === "element") {
-        screenshotElement(element);
-      } else if (mode === "single") {
-        makeCapture(false, [element]);
-      } else if (mode === "multiple") {
-        select((elements) =>
-          elements.includes(element)
-            ? elements.filter((item) => item !== element)
-            : [...elements, element].slice(-32),
+      if (mode === "element") screenshotElement(element);
+      else if (mode === "single") {
+        if (event.shiftKey || selected.length)
+          select((elements) =>
+            elements.includes(element)
+              ? elements.filter((item) => item !== element)
+              : [...elements, element].slice(-32),
+          );
+        else makeCapture(false, [element]);
+      } else if (mode === "font") {
+        if (!hasText(element)) return;
+        const current = session.current;
+        void copyText(fontFacts(element).declarations).then(
+          () => {
+            if (session.current === current) report("Font styles copied.");
+          },
+          (error) => report(describe(error)),
         );
-      } else if (tool === "Measure") {
+      } else if (mode === "measure") {
         select([element]);
         setHover(undefined);
       } else {
         select([element]);
         setMode(undefined);
         setHover(undefined);
-        if (tool === "Color") copyColor(getComputedStyle(element).color);
+        if (active === "color")
+          copyColor(
+            (element.ownerDocument.defaultView ?? window).getComputedStyle(
+              element,
+            ).color,
+          );
       }
     };
-    const resetDrag = () => {
+    const reset = () => {
       startRegion.current = null;
       setRegionBox(undefined);
     };
-    window.addEventListener("pointercancel", resetDrag, true);
-    window.addEventListener("blur", resetDrag);
-    window.addEventListener("pointermove", move, true);
-    window.addEventListener("pointerdown", down, true);
-    window.addEventListener("pointerup", up, true);
-    window.addEventListener("click", click, true);
+    window.addEventListener("blur", reset);
+    for (const target of targets) {
+      target.addEventListener("pointercancel", reset, true);
+      target.addEventListener("pointermove", move, true);
+      target.addEventListener("pointerdown", down, true);
+      target.addEventListener("pointerup", up, true);
+      target.addEventListener("click", click, true);
+    }
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("pointercancel", resetDrag, true);
-      window.removeEventListener("blur", resetDrag);
-      window.removeEventListener("pointermove", move, true);
-      window.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("pointerup", up, true);
-      window.removeEventListener("click", click, true);
+      window.removeEventListener("blur", reset);
+      for (const target of targets) {
+        target.removeEventListener("pointercancel", reset, true);
+        target.removeEventListener("pointermove", move, true);
+        target.removeEventListener("pointerdown", down, true);
+        target.removeEventListener("pointerup", up, true);
+        target.removeEventListener("click", click, true);
+      }
     };
   }, [
+    active,
     copyColor,
+    frameEls,
+    framed,
     host,
     makeCapture,
     makeScreenshot,
     mode,
     open,
     screenshotElement,
-    tool,
+    selected.length,
   ]);
 
   if (!open) return null;
-  const y = Math.max(8, Math.min(position.y, innerHeight - railHeight - 16));
-  const panelBeforeRail = position.x > innerWidth / 2;
-  const panelWidth = Math.min(
-    334,
-    panelBeforeRail ? position.x - 16 : innerWidth - position.x - 79,
+
+  const hiddenTools = settings.hidden;
+  const items = barItems.filter(
+    (item) => !item.hides || !hiddenTools.includes(item.hides),
   );
-  const besideRail = panelBeforeRail
-    ? Math.max(8, position.x - panelWidth - 8)
-    : position.x + 71;
-  const pinned =
-    !mode && tool === "Inspect"
-      ? selected.at(-1)?.getBoundingClientRect()
-      : undefined;
-  const farEdge = panelBeforeRail ? 8 : innerWidth - panelWidth - 8;
-  const panelLeft =
-    pinned &&
-    pinned.right > besideRail &&
-    pinned.left < besideRail + panelWidth &&
-    (pinned.left >= farEdge + panelWidth || pinned.right <= farEdge)
-      ? farEdge
-      : besideRail;
-  const pickInstructions = {
-    region: "Drag to capture an area.",
-    element: "Click an element to screenshot it.",
-    single: "Click an element to copy it to Figma.",
-    multiple: "Click elements to add or remove them, then finish.",
-    pixels: "Pick a pixel or press Escape.",
-    pick:
-      tool === "Measure"
-        ? selected.length
-          ? "Hover to measure from the reference. Click to move it."
-          : "Click a reference element, then hover over another."
-        : tool === "Color"
-          ? "Click an element to copy its text color."
-          : tool === "Contrast"
-            ? "Click an element to check its text contrast."
-            : "Hover to inspect. Click to pin and copy.",
-  };
-  const panelVisible =
-    details ||
-    menu ||
-    work ||
-    message ||
-    mode ||
-    selected.length ||
-    ["Contrast", "Responsive", "Assets", "Media"].includes(tool);
-  const preferredMode =
-    settings.figmaMode === "last" ? lastMode : settings.figmaMode;
-  const primaryFigma = {
-    full: "Capture full page to Figma",
-    single: "Capture element to Figma",
-    multiple: "Capture multiple elements to Figma",
-  }[preferredMode];
-
-  const activate = (item: Tool) => {
-    if (!switchTool(item)) return;
-    if (item === "Figma") {
-      if (preferredMode === "full") makeCapture(true);
-      else begin(preferredMode);
-    } else if (item === "Screenshot") makeScreenshot("viewport");
-    else if (item === "Color") pickColor();
-    else if (["Inspect", "Measure", "Typography", "Contrast"].includes(item))
-      begin("pick");
-  };
-
-  const showActions = (item: typeof menu) => {
-    if (!item || active.current) return;
-    if (menu === item) {
-      setMenu(undefined);
+  const state: PillState | undefined = work
+    ? { kind: "work", stage: work.stage, percent: work.percent }
+    : outcome?.kind === "copied"
+      ? {
+          kind: "done",
+          text: "Copied to Clipboard",
+          spoken: "Copied to Figma. Ready to paste.",
+          details: !!capture && active !== "screenshot",
+        }
+      : outcome?.kind === "done"
+        ? { kind: "done", text: outcome.text, details: false }
+        : outcome?.kind === "retry"
+          ? { kind: "retry", text: outcome.text }
+          : outcome?.kind === "error"
+            ? { kind: "error", text: outcome.text }
+            : mode === "single"
+              ? { kind: "pick", count: selected.length }
+              : mode === "region"
+                ? { kind: "hint", text: "Drag to capture an area" }
+                : mode === "element"
+                  ? { kind: "hint", text: "Click an element to capture" }
+                  : undefined;
+  const responsiveBar = framed && !state;
+  const onCancel = () => {
+    if (work) {
+      job.current?.abort(new DOMException("Capture cancelled.", "AbortError"));
+      if (framed) cancelPick();
+      else exit();
       return;
     }
-    if (switchTool(item)) setMenu(item);
+    if (framed) cancelPick();
+    else exit();
   };
+  const pill =
+    state || responsiveBar ? (
+      state ? (
+        <Pill
+          state={state}
+          onCapture={() => makeCapture(false, selected)}
+          onCancel={onCancel}
+          onRetry={retryCopy}
+          onDetails={() => showDetails(true)}
+        />
+      ) : (
+        <ResponsivePill
+          dock={dock}
+          device={device}
+          menu={menu === "device"}
+          busy={!frameEls.length}
+          note={frames?.notes.join(" ")}
+          onMenu={(openMenu) => setMenu(openMenu ? "device" : null)}
+          onDevice={chooseDevice}
+          onRotate={() =>
+            chooseDevice({
+              ...device,
+              width: device.height,
+              height: device.width,
+            })
+          }
+          onPick={pickInFrame}
+          onFrame={captureFrame}
+          onCancel={exit}
+        />
+      )
+    ) : undefined;
+
+  const frameSizes =
+    device.kind === "split"
+      ? splitDevices
+      : [
+          {
+            width: device.width,
+            height: device.height,
+            label: `${deviceLabel(device.kind)} ${device.width}×${device.height}`,
+          },
+        ];
+  const theme = settings.theme === "light" ? "light" : "dark";
+  const extra = isExtra(active) ? active : undefined;
+  const barActive: BarId | null =
+    active && !isExtra(active) && active !== "full" ? active : null;
+  const popover =
+    menu !== null ||
+    active === "assets" ||
+    !!extra ||
+    (details && !!capture) ||
+    !!shot;
+  const inspecting = active === "inspect" || active === "typography";
 
   return (
-    <div className="ss-app" data-theme={settings.theme}>
+    <div className="ss-app sb" data-theme={theme}>
+      {framed && frames && (
+        <ResponsiveFrame
+          html={frames.html}
+          frames={frameSizes.map((item) =>
+            device.kind === "split"
+              ? { width: item.width, height: item.height, label: item.label }
+              : { width: item.width, height: item.height },
+          )}
+          onFrames={setFrameEls}
+        />
+      )}
       {mode === "region" && (
         <div
           ref={regionSurface}
@@ -866,7 +1027,19 @@ export function Toolbar({
           aria-hidden="true"
         />
       )}
-      <Highlights hover={hover} selected={selected} tool={tool} />
+      {active === "assets" && (
+        <div className="sb-dim" aria-hidden="true" onClick={exit} />
+      )}
+      {mode === "measure" ? (
+        <MeasureOverlay hover={hover} reference={selected[0]} />
+      ) : (
+        mode !== "font" && (
+          <Highlights hover={hover} selected={selected} boxes={inspecting} />
+        )
+      )}
+      {mode === "font" && hover && pointer && (
+        <FontTip element={hover} point={pointer} />
+      )}
       {regionBox && (
         <div
           className="ss-region"
@@ -878,534 +1051,181 @@ export function Toolbar({
           }}
         />
       )}
-      <div
-        className="ss-rail"
-        ref={rail}
-        role="toolbar"
-        aria-label="SnowyShot tools"
-        onPointerOver={(event) => {
-          if (drag.current) return;
-          const button = (event.target as Element).closest("button");
-          const label = button?.dataset.tooltip;
-          if (button && label)
-            setTooltip({ label, top: button.getBoundingClientRect().top });
+      <Bar
+        dock={dock}
+        items={items}
+        active={barActive}
+        moreOpen={menu === "more"}
+        busy={!!work}
+        pill={pill}
+        onTool={(id, event) => activate(id, event.shiftKey)}
+        onToolMenu={(id) => {
+          if (id === "screenshot") activate("screenshot", true);
         }}
-        onPointerLeave={() => setTooltip(undefined)}
-        onFocus={(event) => {
-          const label = event.target.dataset.tooltip;
-          if (label)
-            setTooltip({
-              label,
-              top: event.target.getBoundingClientRect().top,
-            });
-        }}
-        onBlur={() => setTooltip(undefined)}
-        style={{
-          left: position.x,
-          top: y,
-          maxHeight: Math.max(0, innerHeight - 16),
+        onMore={() => {
+          const opening = menu !== "more";
+          if (opening && isExtra(active)) exit();
+          setMenu(opening ? "more" : null);
         }}
       >
-        <button
-          className="ss-brand"
-          title="Move toolbar with arrow keys or drag"
-          aria-label="Move toolbar"
-          onKeyDown={(event) => {
-            const keys: Record<string, Point> = {
-              ArrowLeft: { x: -12, y: 0 },
-              ArrowRight: { x: 12, y: 0 },
-              ArrowUp: { x: 0, y: -12 },
-              ArrowDown: { x: 0, y: 12 },
-            };
-            const delta = keys[event.key];
-            if (!delta) return;
-            event.preventDefault();
-            const next = clamp({ x: position.x + delta.x, y: y + delta.y });
-            positionRef.current = next;
-            setPosition(next);
-            void chrome.storage.local.set({ toolbarPosition: next });
-          }}
-          onPointerDown={(event) => {
-            if (!event.isTrusted || event.button !== 0) return;
-            drag.current = {
-              origin: { x: event.clientX, y: event.clientY },
-              position: { x: position.x, y },
-            };
-            setTooltip(undefined);
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!drag.current) return;
-            const { origin, position } = drag.current;
-            const next = clamp({
-              x: position.x + event.clientX - origin.x,
-              y: position.y + event.clientY - origin.y,
-            });
-            positionRef.current = next;
-            setPosition(next);
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null;
-            void chrome.storage.local.set({
-              toolbarPosition: positionRef.current,
-            });
-          }}
-        >
-          <Snowflake size={19} />
-          <GripVertical size={10} />
-        </button>
-        {!collapsed && (
-          <div className="ss-tools" onScroll={() => setTooltip(undefined)}>
-            {tools
-              .filter((item) => !settings.hidden.includes(item))
-              .map((item) => {
-                const Icon = glyphs[item];
-                const split =
-                  item === "Figma" || item === "Screenshot" || item === "Color";
-                const name =
-                  item === "Figma"
-                    ? primaryFigma
-                    : item === "Screenshot"
-                      ? "Screenshot viewport"
-                      : item === "Color"
-                        ? "Pick color"
-                        : item;
-                const command = {
-                  Figma:
-                    preferredMode === "full"
-                      ? "capture-page"
-                      : preferredMode === "single"
-                        ? "select-element"
-                        : "",
-                  Screenshot: "capture-viewport",
-                  Inspect: "inspect",
-                  Measure: "measure",
-                  Color: "",
-                }[
-                  item as
-                    "Figma" | "Screenshot" | "Inspect" | "Measure" | "Color"
-                ];
-                const shortcut = commands.find(
-                  (entry) => entry.name === command,
-                )?.shortcut;
-                const label = [name, shortcut].filter(Boolean).join(" · ");
-                return (
-                  <div key={item} className={split ? "ss-split" : "ss-tool"}>
-                    <button
-                      aria-label={name}
-                      data-tooltip={label}
-                      title={label}
-                      aria-pressed={tool === item && !!panelVisible}
-                      disabled={!!work && item !== "Settings"}
-                      onClick={(event) => {
-                        if (event.nativeEvent.isTrusted) activate(item);
-                      }}
-                    >
-                      <Icon size={17} />
-                    </button>
-                    {split && (
-                      <button
-                        className="ss-more"
-                        aria-label={`${item} actions`}
-                        data-tooltip={
-                          item === "Figma"
-                            ? `Figma actions · Alt+Shift+${settings.shortcut} selects one element`
-                            : `${item} actions`
-                        }
-                        title={`${item} actions`}
-                        aria-expanded={menu === item}
-                        disabled={!!work}
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted) showActions(item);
-                        }}
-                      >
-                        <ChevronDown size={12} />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+        {toast && (
+          <div
+            className={popover ? "sb-toast sb-toast-top" : "sb-toast"}
+            role="status"
+          >
+            <span>{toast}</span>
+            <button
+              className="sb-icon"
+              aria-label="Dismiss notification"
+              title="Dismiss notification"
+              onClick={() => report("")}
+            >
+              <X size={13} />
+            </button>
           </div>
         )}
-        <button
-          title={collapsed ? "Expand toolbar" : "Collapse toolbar"}
-          aria-label={collapsed ? "Expand toolbar" : "Collapse toolbar"}
-          onClick={() => {
-            if (!collapsed) {
-              cancel();
-              if (tool === "Responsive" || tool === "Screenshot")
-                void send({ kind: "emulate", device: null }).catch((error) =>
-                  report(describe(error)),
-                );
+        {menu === "more" && (
+          <MoreMenu
+            dock={dock}
+            hidden={hiddenTools}
+            hasCapture={!!capture}
+            onToggle={toggleTool}
+            onChoose={choose}
+          />
+        )}
+        {menu === "shot" && (
+          <ScreenshotMenu
+            dock={dock}
+            output={settings.screenshotOutput}
+            disabled={!!work}
+            onChoose={shotChoice}
+            onOutput={(screenshotOutput) => {
+              void getSettings()
+                .then((current) =>
+                  setStoredSettings({ ...current, screenshotOutput }),
+                )
+                .catch((error) => report(describe(error)));
+            }}
+          />
+        )}
+        {active === "assets" && (
+          <AssetGrabber dock={dock} onClose={exit} report={report} />
+        )}
+        {extra && (
+          <ExtraPanel
+            id={extra}
+            dock={dock}
+            selected={selected}
+            hover={hover}
+            sample={sample}
+            format={settings.colorFormat}
+            pick={() => {
+              clearPick();
+              setMode("pick");
+            }}
+            pickPixel={() => {
+              clearPick();
+              pickColor();
+            }}
+            report={report}
+            onClose={exit}
+            contextual={(element) => (
+              <div className="ss-row">
+                <button
+                  onClick={(event) => {
+                    if (event.nativeEvent.isTrusted)
+                      makeCapture(false, [element]);
+                  }}
+                >
+                  Copy to Figma
+                </button>
+                <button
+                  onClick={(event) => {
+                    if (event.nativeEvent.isTrusted) screenshotElement(element);
+                  }}
+                >
+                  Screenshot element
+                </button>
+              </div>
+            )}
+          />
+        )}
+        {details && capture && (
+          <Popover
+            dock={dock}
+            anchor="dock"
+            width={320}
+            label="Figma panel"
+            title={capture.scene.title}
+            subtitle={`${capture.scene.counts.layers} layers · ${capture.scene.frames.length} frame(s)`}
+            onClose={() => showDetails(false)}
+            className="sb-extra"
+          >
+            <div className="ss-content">
+              <div className="ss-row">
+                <button
+                  className={
+                    outcome?.kind === "retry" ? "ss-primary" : undefined
+                  }
+                  onClick={(event) => {
+                    if (!event.nativeEvent.isTrusted) return;
+                    void copyCapture(capture).then(
+                      () => {
+                        setOutcome({ kind: "copied" });
+                        report("Copied to Figma. Ready to paste.");
+                      },
+                      (error) => report(describe(error)),
+                    );
+                  }}
+                >
+                  <Clipboard size={15} /> Copy to Figma
+                </button>
+                <button
+                  onClick={(event) => {
+                    if (event.nativeEvent.isTrusted)
+                      void exportCapture(capture).then(
+                        (blob) =>
+                          saveBlob(
+                            blob,
+                            `${safeName(capture.scene.title)}.snowyshot`,
+                          ),
+                        (error) => report(describe(error)),
+                      );
+                  }}
+                >
+                  <Download size={15} /> Save
+                </button>
+              </div>
+              {!!capture.scene.warnings.length && (
+                <details>
+                  <summary>
+                    {capture.scene.warnings.length} conversion warning(s)
+                  </summary>
+                  <ul>
+                    {capture.scene.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </Popover>
+        )}
+        {shot && (
+          <ShotPreview
+            dock={dock}
+            shot={shot}
+            onClose={() => setShot(undefined)}
+            onSave={() => saveBlob(shot.blob, screenshotName(shot))}
+            onCopy={() =>
+              void copyImage(shot.png).then(
+                () => report("Image copied."),
+                (error) => report(describe(error)),
+              )
             }
-            collapse(!collapsed);
-          }}
-        >
-          {collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-        </button>
-        <button
-          title="Close SnowyShot"
-          aria-label="Close SnowyShot"
-          onClick={close}
-        >
-          <X size={16} />
-        </button>
-      </div>
-
-      {tooltip && (
-        <div
-          className="ss-tooltip"
-          role="tooltip"
-          style={{
-            left: panelBeforeRail ? undefined : position.x + 68,
-            right: panelBeforeRail ? innerWidth - position.x + 5 : undefined,
-            top: Math.max(8, Math.min(tooltip.top, innerHeight - 55)),
-            maxWidth: Math.min(230, panelWidth),
-          }}
-        >
-          {tooltip.label}
-        </div>
-      )}
-      {!collapsed && !!panelVisible && (
-        <section
-          className="ss-panel"
-          aria-label={`${tool} panel`}
-          style={{
-            left: panelLeft,
-            top: y,
-            width: panelWidth,
-            maxHeight: innerHeight - y - 8,
-          }}
-        >
-          <div className="ss-content">
-            {mode && (
-              <div className="ss-notice" role="status">
-                {pickInstructions[mode]}
-                <div className="ss-row">
-                  {mode === "multiple" && (
-                    <button
-                      className="ss-primary"
-                      disabled={!selected.length}
-                      onClick={(event) => {
-                        if (event.nativeEvent.isTrusted) makeCapture(false);
-                      }}
-                    >
-                      Capture selection ({selected.length})
-                    </button>
-                  )}
-                  <button onClick={cancel}>Cancel selection</button>
-                </div>
-              </div>
-            )}
-            {work && (
-              <div className="ss-progress">
-                <div role="status">{work.stage}</div>
-                <progress value={work.percent} max={100} />
-                <button onClick={cancel}>Cancel capture</button>
-              </div>
-            )}
-            {message && (
-              <div className="ss-notice">
-                <span role="status">{message}</span>
-                <div className="ss-row">
-                  {capture && tool === "Figma" && !details && (
-                    <button onClick={() => showDetails(true)}>
-                      Capture details
-                    </button>
-                  )}
-                  {shot && tool === "Screenshot" && !details && (
-                    <button onClick={() => showDetails(true)}>
-                      Image actions
-                    </button>
-                  )}
-                  {sample && tool === "Color" && !details && (
-                    <button onClick={() => showDetails(true)}>
-                      Color formats
-                    </button>
-                  )}
-                  <button
-                    aria-label="Dismiss notification"
-                    title="Dismiss notification"
-                    onClick={() => report("")}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              </div>
-            )}
-            {tool === "Figma" && (
-              <>
-                {menu === "Figma" && (
-                  <div className="ss-action-list">
-                    <button
-                      onClick={(event) => {
-                        if (event.nativeEvent.isTrusted) makeCapture(true);
-                      }}
-                    >
-                      Full page
-                    </button>
-                    <button onClick={() => begin("single")}>
-                      <ScanLine size={15} /> Select one element
-                    </button>
-                    <button onClick={() => begin("multiple")}>
-                      Select multiple elements
-                    </button>
-                    <label className="ss-field">
-                      Primary Figma action
-                      <select
-                        value={settings.figmaMode}
-                        onChange={(event) => {
-                          if (!event.nativeEvent.isTrusted) return;
-                          const figmaMode = event.target
-                            .value as Settings["figmaMode"];
-                          void getSettings()
-                            .then((settings) =>
-                              setStoredSettings({ ...settings, figmaMode }),
-                            )
-                            .catch((error) => report(describe(error)));
-                        }}
-                      >
-                        <option value="full">Full page</option>
-                        <option value="single">Single element</option>
-                        <option value="multiple">Multiple elements</option>
-                        <option value="last">Repeat last mode</option>
-                      </select>
-                    </label>
-                  </div>
-                )}
-                {capture && (details || menu === "Figma") && (
-                  <div className="ss-result">
-                    <strong>{capture.scene.title}</strong>
-                    <span>
-                      {capture.scene.counts.layers} layers ·{" "}
-                      {capture.scene.frames.length} frame(s)
-                    </span>
-                    <div className="ss-row">
-                      <button
-                        className={copyNeeded ? "ss-primary" : undefined}
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted)
-                            void copyCapture(capture).then(
-                              () => {
-                                needCopy(false);
-                                report("Copied to Figma. Ready to paste.");
-                              },
-                              (error) => report(describe(error)),
-                            );
-                        }}
-                      >
-                        <Clipboard size={15} /> Copy to Figma
-                      </button>
-                      <button
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted)
-                            void exportCapture(capture).then(
-                              (blob) => {
-                                saveBlob(
-                                  blob,
-                                  `${safeName(capture.scene.title)}.snowyshot`,
-                                );
-                              },
-                              (error) => report(describe(error)),
-                            );
-                        }}
-                      >
-                        <Download size={15} /> Save
-                      </button>
-                    </div>
-                    {!!capture.scene.warnings.length && (
-                      <details>
-                        <summary>
-                          {capture.scene.warnings.length} conversion warning(s)
-                        </summary>
-                        <ul>
-                          {capture.scene.warnings.map((warning) => (
-                            <li key={warning}>{warning}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-            {["Inspect", "Measure", "Typography"].includes(tool) && (
-              <Inspector
-                key={tool}
-                selected={selected}
-                hover={hover}
-                tool={tool}
-                contextual={
-                  tool === "Inspect"
-                    ? (element) => (
-                        <div className="ss-row">
-                          <button
-                            onClick={(event) => {
-                              if (
-                                event.nativeEvent.isTrusted &&
-                                switchTool("Figma")
-                              )
-                                makeCapture(false, [element]);
-                            }}
-                          >
-                            Copy to Figma
-                          </button>
-                          <button
-                            onClick={(event) => {
-                              if (
-                                event.nativeEvent.isTrusted &&
-                                switchTool("Screenshot")
-                              )
-                                screenshotElement(element);
-                            }}
-                          >
-                            Screenshot element
-                          </button>
-                        </div>
-                      )
-                    : undefined
-                }
-                pick={() => begin("pick")}
-                report={report}
-              />
-            )}
-            {(tool === "Contrast" ||
-              (tool === "Color" && (details || menu === "Color"))) && (
-              <ColorPanel
-                key={tool}
-                selected={selected.at(-1)}
-                checkContrast={tool === "Contrast"}
-                sample={sample}
-                format={settings.colorFormat}
-                pick={() => begin("pick")}
-                pickPixel={() => {
-                  cancel();
-                  pickColor();
-                }}
-                report={report}
-              />
-            )}
-            {tool === "Typography" && (
-              <details
-                onToggle={(event) => showFonts(event.currentTarget.open)}
-              >
-                <summary>Font sources</summary>
-                {fonts && (
-                  <AssetsPanel
-                    media={false}
-                    initialFilter="Font"
-                    report={report}
-                  />
-                )}
-              </details>
-            )}
-            {["Assets", "Media"].includes(tool) && (
-              <AssetsPanel
-                key={tool}
-                media={tool === "Media"}
-                report={report}
-              />
-            )}
-            {tool === "Responsive" && (
-              <Responsive
-                report={report}
-                screenshot={() => {
-                  if (!switchTool("Screenshot")) return;
-                  makeScreenshot("viewport");
-                }}
-              />
-            )}
-            {tool === "Screenshot" && (
-              <>
-                {menu === "Screenshot" && (
-                  <div className="ss-action-list">
-                    <div className="ss-row">
-                      <button
-                        className="ss-primary"
-                        disabled={!!work}
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted)
-                            makeScreenshot("viewport");
-                        }}
-                      >
-                        <Camera size={15} /> Viewport
-                      </button>
-                      <button
-                        disabled={!!work}
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted)
-                            makeScreenshot("full");
-                        }}
-                      >
-                        <FileImage size={15} /> Full page
-                      </button>
-                    </div>
-                    <div className="ss-row">
-                      <button disabled={!!work} onClick={() => begin("region")}>
-                        Select area
-                      </button>
-                      <button
-                        disabled={!!work}
-                        onClick={() => begin("element")}
-                      >
-                        Select element
-                      </button>
-                      <button
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted)
-                            void send({ kind: "emulate", device: null }).then(
-                              () => report("Original viewport restored."),
-                              (error) => report(describe(error)),
-                            );
-                        }}
-                      >
-                        Restore viewport
-                      </button>
-                    </div>
-                    <details>
-                      <summary>Screenshot preferences</summary>
-                      <label className="ss-field">
-                        After capture
-                        <select
-                          value={settings.screenshotOutput}
-                          onChange={(event) => {
-                            if (!event.nativeEvent.isTrusted) return;
-                            const screenshotOutput = event.target
-                              .value as Settings["screenshotOutput"];
-                            void getSettings()
-                              .then((settings) =>
-                                setStoredSettings({
-                                  ...settings,
-                                  screenshotOutput,
-                                }),
-                              )
-                              .catch((error) => report(describe(error)));
-                          }}
-                        >
-                          <option value="preview">Preview</option>
-                          <option value="download">Download</option>
-                          <option value="copy">Copy image</option>
-                        </select>
-                      </label>
-                      <button
-                        onClick={(event) => {
-                          if (event.nativeEvent.isTrusted)
-                            switchTool("Settings");
-                        }}
-                      >
-                        Image format and quality
-                      </button>
-                    </details>
-                  </div>
-                )}
-                {shot && (details || menu === "Screenshot") && (
-                  <ShotPreview shot={shot} report={report} />
-                )}
-              </>
-            )}
-          </div>
-        </section>
-      )}
+          />
+        )}
+      </Bar>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { converter, parse, wcagContrast, formatHex, rgb } from "culori";
 import type { Rect } from "./messages";
 
-export function deepTarget(event: PointerEvent | MouseEvent) {
+/** The page element under an event. Works for elements in same-origin frames. */
+export function deepTarget(event: Event) {
   const element = event
     .composedPath()
-    .find((item) => item instanceof Element) as Element | undefined;
+    .find((item): item is Element => (item as Node).nodeType === 1);
   return element && !element.closest("[data-snowyshot-host]")
     ? element
     : undefined;

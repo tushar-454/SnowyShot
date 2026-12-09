@@ -2,7 +2,13 @@ import { describe, expect, test } from "vitest";
 import { contrast, spacing } from "../../apps/extension/lib/inspect";
 import { requests } from "../../apps/extension/lib/messages";
 import { region } from "../../apps/extension/lib/screenshot";
-import { defaults, settingsSchema } from "../../apps/extension/lib/settings";
+import {
+  defaults,
+  extraTools,
+  settingsSchema,
+  toggleableTools,
+  tools,
+} from "../../apps/extension/lib/settings";
 import { localResource } from "../../apps/extension/lib/files";
 
 describe("tool geometry", () => {
@@ -104,4 +110,29 @@ test("fills new output preferences in a saved version-one backup", () => {
     colorFormat: "HEX",
     figmaMode: "full",
   });
+});
+
+test("accepts the font tool and keeps every menu tool a known tool", () => {
+  expect(
+    settingsSchema.safeParse({ ...defaults, hidden: ["Font", "Measure"] })
+      .success,
+  ).toBe(true);
+  for (const tool of [...toggleableTools, ...extraTools])
+    expect(tools).toContain(tool);
+  expect(
+    settingsSchema.safeParse({ ...defaults, hidden: ["Unknown"] }).success,
+  ).toBe(false);
+});
+
+test("validates screenshot hand-off messages", () => {
+  const ok = {
+    kind: "screenshot.open",
+    png: "iVBORw0KGgo=",
+    width: 4,
+    height: 2,
+  };
+  expect(requests.safeParse(ok).success).toBe(true);
+  expect(requests.safeParse({ ...ok, png: "not base64!" }).success).toBe(false);
+  expect(requests.safeParse({ ...ok, width: 0 }).success).toBe(false);
+  expect(requests.safeParse({ ...ok, extra: 1 }).success).toBe(false);
 });

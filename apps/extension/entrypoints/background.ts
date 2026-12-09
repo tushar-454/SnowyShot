@@ -3,7 +3,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { sceneSchema, maxCaptureBytes } from "@snowyshot/engine/scene";
 import { requests, type Action, type Request } from "../lib/messages";
 import { getSettings } from "../lib/settings";
-import { storeCapture } from "../lib/db";
+import { deleteScreenshot, stashScreenshot, storeCapture } from "../lib/db";
 import {
   captureScreen,
   hasEmulation,
@@ -52,6 +52,58 @@ async function openInTab(tab: chrome.tabs.Tab, action: Action) {
   } finally {
     if (actionsInProgress.get(id) === job) actionsInProgress.delete(id);
   }
+}
+
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+async function shotTabs() {
+  const { shotTabs } = await chrome.storage.session.get("shotTabs");
+  return (shotTabs || {}) as Record<string, string>;
+}
+
+/** Stores the PNG locally and opens the extension's preview page for it. */
+async function openScreenshot(
+  tab: chrome.tabs.Tab,
+  request: Extract<Request, { kind: "screenshot.open" }>,
+) {
+  const bytes = fromBase64(request.png);
+  if (
+    bytes.length < 33 ||
+    bytes.length > 34_000_000 ||
+    pngSignature.some((byte, index) => bytes[index] !== byte)
+  )
+    throw new Error("The screenshot is not a valid PNG image.");
+  const id = await stashScreenshot({
+    png: new Blob([bytes], { type: "image/png" }),
+    width: request.width,
+    height: request.height,
+  });
+  try {
+    const created = await chrome.tabs.create({
+      url: `${chrome.runtime.getURL("screenshot.html")}?id=${id}`,
+      active: true,
+      index: tab.index + 1,
+      openerTabId: tab.id,
+    });
+    if (created.id != null) {
+      const owners = await shotTabs();
+      owners[created.id] = id;
+      await chrome.storage.session.set({ shotTabs: owners });
+    }
+  } catch (error) {
+    await deleteScreenshot(id);
+    throw error;
+  }
+  return true;
+}
+
+async function releaseScreenshot(tabId: number) {
+  const owners = await shotTabs();
+  const id = owners[tabId];
+  if (!id) return;
+  delete owners[tabId];
+  await chrome.storage.session.set({ shotTabs: owners });
+  await deleteScreenshot(id);
 }
 
 async function downloadOwners() {
@@ -128,6 +180,8 @@ async function handle(
       );
     case "shortcuts":
       return chrome.commands.getAll();
+    case "screenshot.open":
+      return openScreenshot(tab, request);
     case "screen.status":
       return hasEmulation(id);
     case "emulate":
@@ -189,6 +243,9 @@ async function handle(
 
 export default defineBackground(() => {
   registerDebuggerCleanup();
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void releaseScreenshot(tabId).catch(() => {});
+  });
   chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     const parsed = requests.safeParse(message);
     if (!parsed.success) return false;

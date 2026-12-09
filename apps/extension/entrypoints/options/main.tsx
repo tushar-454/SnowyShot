@@ -19,7 +19,9 @@ import {
   settingsSchema,
   colorFormats,
   type Settings,
-  tools,
+  extraTools,
+  toggleableTools,
+  toolLabels,
 } from "../../lib/settings";
 import "../../ui.css";
 
@@ -115,7 +117,7 @@ function Options() {
             </select>
           </label>
           <div className="ss-row" aria-label="Visible toolbar tools">
-            {tools.map((tool) => (
+            {[...toggleableTools, ...extraTools].map((tool) => (
               <label className="ss-check" key={tool}>
                 <input
                   type="checkbox"
@@ -129,7 +131,7 @@ function Options() {
                     })
                   }
                 />
-                {tool}
+                {toolLabels[tool]}
               </label>
             ))}
           </div>
@@ -187,23 +189,6 @@ function Options() {
               {![5, 10, 20, 50, 100].includes(settings.retention) && (
                 <option>{settings.retention}</option>
               )}
-            </select>
-          </label>
-          <label className="ss-field">
-            Primary Figma action
-            <select
-              value={settings.figmaMode}
-              onChange={(event) =>
-                update({
-                  ...settings,
-                  figmaMode: event.target.value as Settings["figmaMode"],
-                })
-              }
-            >
-              <option value="full">Full page</option>
-              <option value="single">Single element</option>
-              <option value="multiple">Multiple elements</option>
-              <option value="last">Repeat last mode</option>
             </select>
           </label>
           <label className="ss-field">

@@ -57,6 +57,14 @@ export async function copyText(text: string) {
   }
 }
 
+export async function copyImage(png: Blob) {
+  if (!navigator.clipboard || typeof ClipboardItem === "undefined")
+    throw new Error(
+      "Image clipboard needs a secure page. Save the image instead.",
+    );
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+}
+
 export async function copyCapture(capture: Capture) {
   const html = clipboardHtml(capture.bytes);
   try {

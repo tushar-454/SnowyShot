@@ -4,129 +4,13 @@ import {
   computedCss,
   designTokens,
   inspectBox,
-  spacing,
   typography,
 } from "../lib/inspect";
 import { copyText, describe, saveBlob } from "../lib/actions";
-import type { Tool } from "../lib/settings";
 
 const px = (value: number) => Math.round(value * 10) / 10;
 const identify = (element: Element) =>
   `${element.localName}${element.id ? `#${element.id}` : ""}`;
-
-export function Highlights({
-  hover,
-  selected,
-  tool,
-}: {
-  hover?: Element;
-  selected: Element[];
-  tool: Tool;
-}) {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    if (!hover && !selected.length) return;
-    let frame: number;
-    const resize = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => redraw((value) => value + 1));
-    };
-    const observer = new ResizeObserver(resize);
-    for (const element of [...selected, ...(hover ? [hover] : [])])
-      observer.observe(element);
-    window.addEventListener("scroll", resize, true);
-    window.addEventListener("resize", resize);
-    return () => {
-      window.removeEventListener("scroll", resize, true);
-      window.removeEventListener("resize", resize);
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [hover, selected]);
-  const elements = [
-    ...selected.filter((el) => el.isConnected),
-    ...(hover?.isConnected && !selected.includes(hover) ? [hover] : []),
-  ];
-  const first = elements[0]?.getBoundingClientRect();
-  const second = elements[1]?.getBoundingClientRect();
-  const metrics =
-    first && second && tool === "Measure" ? spacing(first, second) : undefined;
-  return (
-    <div className="ss-overlays" aria-hidden="true">
-      {elements.map((el, index) => {
-        const rect = el.getBoundingClientRect();
-        const box = inspectBox(el);
-        const [mt, mr, mb, ml] = box.margins.map((value) =>
-          Math.max(0, value),
-        ) as [number, number, number, number];
-        const [pt, pr, pb, pl] = box.padding;
-        return (
-          <div
-            key={index}
-            className={
-              selected.includes(el)
-                ? "ss-highlight ss-selected"
-                : "ss-highlight"
-            }
-            style={{
-              left: rect.x,
-              top: rect.y,
-              width: rect.width,
-              height: rect.height,
-            }}
-          >
-            {(tool === "Inspect" || tool === "Measure") && (
-              <>
-                <div
-                  className="ss-margin"
-                  style={{
-                    inset: `-${mt}px -${mr}px -${mb}px -${ml}px`,
-                    borderWidth: `${mt}px ${mr}px ${mb}px ${ml}px`,
-                  }}
-                />
-                <div
-                  className="ss-padding"
-                  style={{ borderWidth: `${pt}px ${pr}px ${pb}px ${pl}px` }}
-                />
-              </>
-            )}
-            <span className={rect.y < 27 ? "ss-size ss-size-below" : "ss-size"}>
-              {identify(el)} · {px(rect.width)} × {px(rect.height)}
-            </span>
-          </div>
-        );
-      })}
-      {metrics && first && second && (
-        <>
-          {metrics.horizontal > 0 && (
-            <div
-              className="ss-distance ss-horizontal"
-              style={{
-                left: Math.min(first.right, second.right),
-                top: Math.max(10, Math.max(first.top, second.top) + 8),
-                width: metrics.horizontal,
-              }}
-            >
-              <span>{px(metrics.horizontal)} px</span>
-            </div>
-          )}
-          {metrics.vertical > 0 && (
-            <div
-              className="ss-distance ss-vertical"
-              style={{
-                left: Math.max(8, Math.max(first.left, second.left) + 8),
-                top: Math.min(first.bottom, second.bottom),
-                height: metrics.vertical,
-              }}
-            >
-              <span>{px(metrics.vertical)} px</span>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
 
 const essentials = [
   "display",
@@ -161,7 +45,7 @@ export function Inspector({
 }: {
   selected: Element[];
   hover?: Element;
-  tool: Tool;
+  tool: "Inspect" | "Typography";
   pick: () => void;
   report: (message: string) => void;
   contextual?: (element: Element) => ReactNode;
@@ -169,10 +53,10 @@ export function Inspector({
   const [query, setQuery] = useState("");
   const [expanded, expand] = useState(false);
   const pinned = selected.at(-1);
-  const element = tool === "Measure" ? (hover ?? pinned) : (pinned ?? hover);
+  const element = pinned ?? hover;
   const box = element?.isConnected ? inspectBox(element) : undefined;
   const properties =
-    element && box && tool !== "Measure"
+    element && box
       ? computedCss(
           element,
           tool === "Typography"
@@ -187,10 +71,6 @@ export function Inspector({
   const filtered = properties.filter(([property, value]) =>
     `${property} ${value}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const distances =
-    tool === "Measure" && pinned?.isConnected && hover?.isConnected
-      ? spacing(pinned.getBoundingClientRect(), hover.getBoundingClientRect())
-      : undefined;
   const copy = (value: string, message: string) => {
     void copyText(value).then(
       () => report(message),
@@ -199,7 +79,7 @@ export function Inspector({
   };
   return (
     <>
-      {pinned && tool !== "Measure" && (
+      {pinned && (
         <button className="ss-primary" onClick={pick}>
           <ScanLine size={16} /> Resume hovering
         </button>
@@ -229,18 +109,10 @@ export function Inspector({
               )}
             </>
           )}
-          {distances && (
-            <>
-              <span>Horizontal / vertical</span>
-              <span>
-                {px(distances.horizontal)} / {px(distances.vertical)} px
-              </span>
-            </>
-          )}
         </div>
       )}
       {pinned?.isConnected && contextual?.(pinned)}
-      {tool !== "Measure" && element && box && (
+      {element && box && (
         <>
           <div className="ss-row">
             <button
@@ -352,7 +224,11 @@ export function Inspector({
   );
 }
 
-function TokenActions({ report }: { report: (message: string) => void }) {
+export function TokenActions({
+  report,
+}: {
+  report: (message: string) => void;
+}) {
   const [tokens, setTokens] =
     useState<Awaited<ReturnType<typeof designTokens>>>();
   const [query, setQuery] = useState("");

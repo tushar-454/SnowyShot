@@ -163,13 +163,21 @@ export const test = base.extend<{
   },
 });
 
+/** Opens an entry of the more-tools menu on the toolbar. */
+export async function openMore(page: Page, item: string) {
+  await page.getByRole("button", { name: "More tools", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
 export async function archiveFrom(page: Page) {
   const panel = page.getByRole("region", { name: "Figma panel" });
   const save = panel.getByRole("button", { name: "Save", exact: true });
-  if (!(await save.isVisible()))
+  if (!(await save.isVisible())) {
+    await page.getByRole("button", { name: "More tools", exact: true }).click();
     await page
-      .getByRole("button", { name: "Capture details", exact: true })
+      .getByRole("menuitem", { name: "Last capture details", exact: true })
       .click();
+  }
   const download = page.waitForEvent("download");
   await save.click();
   const path = await (await download).path();
