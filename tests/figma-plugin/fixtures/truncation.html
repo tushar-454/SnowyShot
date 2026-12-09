@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Truncated copy</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 14px/20px Arial, sans-serif;
+        background: #fff;
+        color: #111;
+      }
+      .card {
+        width: 220px;
+        padding: 12px;
+        border: 1px solid #ddd;
+        margin-bottom: 16px;
+      }
+      #meals {
+        margin: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #blurb {
+        margin: 0;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+      #label {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <p id="meals">For Sausage &amp; peppers, Fajita bowls, Stir-fry and Lemon chicken</p>
+    </div>
+    <div class="card">
+      <p id="blurb">
+        A long description that the page limits to two lines of copy so the card
+        stays compact even when the writer keeps going and going well past the end.
+      </p>
+    </div>
+    <div class="card"><p id="label">Plain label</p></div>
+  </body>
+</html>

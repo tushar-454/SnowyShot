@@ -115,6 +115,8 @@ export class MockNode {
 
 const settable = [
   "textAutoResize",
+  "textTruncation",
+  "maxLines",
   "characters",
   "fontName",
   "fontSize",

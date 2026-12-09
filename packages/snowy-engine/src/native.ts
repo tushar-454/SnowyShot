@@ -187,6 +187,14 @@ export const nativeNodeSchema = z.discriminatedUnion("type", [
     vAlign: z.enum(["TOP", "CENTER", "BOTTOM"]),
     decoration: z.enum(["NONE", "UNDERLINE", "STRIKETHROUGH"]),
     textCase: text(24),
+    /**
+     * The browser cut this text short (`text-overflow: ellipsis` or a line
+     * clamp). The box keeps its container size and Figma truncates with an
+     * ellipsis; `maxLines` is set for a clamp.
+     */
+    truncation: z
+      .strictObject({ maxLines: z.number().int().min(1).max(100).optional() })
+      .optional(),
     fills: z.array(paintSchema).max(32),
     effects: z.array(effectSchema).max(16),
   }),
@@ -347,6 +355,8 @@ export interface KiwiNode {
   textAlignVertical?: string;
   textDecoration?: string;
   textCase?: string;
+  textTruncation?: string;
+  maxLines?: number;
   vectorData?: {
     vectorNetworkBlob: number;
     normalizedSize: { x: number; y: number };
@@ -475,6 +485,15 @@ export function decodeVectorNetwork(
 }
 
 const blend = (mode: string | undefined) => mode || "NORMAL";
+
+/** A clamp that is not a usable line count still truncates, just without a limit. */
+const truncationOf = (maxLines: number | undefined) =>
+  typeof maxLines === "number" &&
+  Number.isInteger(maxLines) &&
+  maxLines >= 1 &&
+  maxLines <= 100
+    ? { maxLines }
+    : {};
 
 const align = (value: string | undefined) => {
   switch (value) {
@@ -768,6 +787,9 @@ export function toNativeScene(
               ? kiwi.textDecoration
               : "NONE",
           textCase: kiwi.textCase ?? "ORIGINAL",
+          ...(kiwi.textTruncation === "ENDING"
+            ? { truncation: truncationOf(kiwi.maxLines) }
+            : {}),
           fills: paints(kiwi.fillPaints),
           effects: effects(kiwi.effects),
         });

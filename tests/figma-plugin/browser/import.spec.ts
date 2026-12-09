@@ -86,6 +86,37 @@ test("HTML import preserves a wrapped notification title as editable text", asyn
   expect(plugin.outbound).toEqual([]);
 });
 
+test("HTML import keeps ellipsis and line-clamp text truncated inside its card", async ({
+  plugin,
+}) => {
+  await plugin.start();
+  await plugin.importFile(fixture("truncation.html"));
+  await expect(done(plugin.ui)).toBeVisible({ timeout: 45_000 });
+  const text = new Map<string, TreeNode>();
+  walk(await plugin.tree(), (node) => {
+    if (node.type === "TEXT")
+      text.set(String(node.props.characters).slice(0, 12), node);
+  });
+  // The one-line ellipsis stays the card's width instead of spilling out of it.
+  const meals = text.get("For Sausage ");
+  expect(meals?.w).toBeLessThanOrEqual(220);
+  expect(meals?.props).toMatchObject({
+    textAutoResize: "NONE",
+    textTruncation: "ENDING",
+  });
+  // The clamp keeps its two-line limit.
+  expect(text.get("A long descr")?.props).toMatchObject({
+    textAutoResize: "HEIGHT",
+    textTruncation: "ENDING",
+    maxLines: 2,
+  });
+  // Ordinary text is untouched.
+  const label = text.get("Plain label");
+  expect(label?.props.textTruncation).toBeUndefined();
+  expect(label?.props.textAutoResize).toBe("WIDTH_AND_HEIGHT");
+  expect(plugin.outbound).toEqual([]);
+});
+
 test("imports a transparent page with native glass, glows and timeline dots", async ({
   plugin,
 }) => {

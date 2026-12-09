@@ -725,15 +725,7 @@ function buildText(text: TextNode, spec: NativeTextNode, ctx: Context) {
   if (spec.blend !== "NORMAL")
     safeSet("blendMode", () => (text.blendMode = toBlendMode(spec.blend)), ctx);
 
-  const lineHeightPx =
-    spec.lineHeight.unit === "PIXELS"
-      ? (spec.lineHeight.value ?? spec.size * 1.3)
-      : spec.lineHeight.unit === "PERCENT"
-        ? ((spec.lineHeight.value ?? 100) / 100) * spec.size
-        : spec.size * 1.3;
-  const singleLine =
-    spec.height < lineHeightPx * 1.6 && !spec.characters.includes("\n");
-  if (singleLine) {
+  if (isSingleLine(spec)) {
     // A line never wraps: it keeps its text anchor if the replacement font is
     // wider or narrower than the measured one.
     safeSet(
@@ -742,6 +734,7 @@ function buildText(text: TextNode, spec: NativeTextNode, ctx: Context) {
       ctx,
     );
   } else {
+    const { truncation } = spec;
     safeSet(
       "textAutoResize",
       () => {
@@ -749,24 +742,45 @@ function buildText(text: TextNode, spec: NativeTextNode, ctx: Context) {
           Math.max(minSize, spec.width),
           Math.max(minSize, spec.height),
         );
-        text.textAutoResize = "HEIGHT";
+        // An ellipsis keeps the container's fixed box. A line clamp lets the
+        // height follow its line limit, so a wider fallback font cannot hide
+        // lines the browser showed.
+        text.textAutoResize =
+          truncation && !truncation.maxLines ? "NONE" : "HEIGHT";
       },
       ctx,
     );
+    if (truncation)
+      safeSet(
+        "textTruncation",
+        () => {
+          text.textTruncation = "ENDING";
+          if (truncation.maxLines) text.maxLines = truncation.maxLines;
+        },
+        ctx,
+      );
   }
 }
 
-/** Parent-relative placement of a text layer, after it was attached. */
-function placeText(text: TextNode, spec: NativeTextNode, ctx: Context) {
-  if (ctx.inFlow) return;
+/**
+ * A line the browser did not wrap or cut. Text it truncated keeps its container
+ * box instead, or the full string would spill out of the card it sits in.
+ */
+function isSingleLine(spec: NativeTextNode) {
+  if (spec.truncation || spec.characters.includes("\n")) return false;
   const lineHeightPx =
     spec.lineHeight.unit === "PIXELS"
       ? (spec.lineHeight.value ?? spec.size * 1.3)
       : spec.lineHeight.unit === "PERCENT"
         ? ((spec.lineHeight.value ?? 100) / 100) * spec.size
         : spec.size * 1.3;
-  const singleLine =
-    spec.height < lineHeightPx * 1.6 && !spec.characters.includes("\n");
+  return spec.height < lineHeightPx * 1.6;
+}
+
+/** Parent-relative placement of a text layer, after it was attached. */
+function placeText(text: TextNode, spec: NativeTextNode, ctx: Context) {
+  if (ctx.inFlow) return;
+  const singleLine = isSingleLine(spec);
   const [a, b, tx, c, d, ty] = spec.transform;
   const plain = a === 1 && b === 0 && c === 0 && d === 1;
   if (spec.mask) safeSet("isMask", () => (text.isMask = true), ctx);
