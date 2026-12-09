@@ -232,8 +232,6 @@ interface RunContext {
   warnings: Set<string>;
   restores: (() => void)[];
   holder: Holder;
-  failures: string[];
-  originalWarn: typeof console.warn;
 }
 
 export class SnowyEngine {
@@ -303,7 +301,6 @@ export class SnowyEngine {
 
     const restores: (() => void)[] = [];
     const holder = new Holder();
-    const originalWarn = console.warn;
     try {
       return await this.run(request, {
         policy,
@@ -315,11 +312,8 @@ export class SnowyEngine {
         warnings,
         restores,
         holder,
-        failures: [],
-        originalWarn,
       });
     } finally {
-      console.warn = originalWarn;
       holder.dispose();
       for (const restore of restores.reverse()) {
         try {
@@ -335,17 +329,8 @@ export class SnowyEngine {
     request: FrameRequest,
     context: RunContext,
   ): Promise<Conversion> {
-    const {
-      policy,
-      roots,
-      frames,
-      document,
-      started,
-      warn,
-      restores,
-      holder,
-      failures,
-    } = context;
+    const { policy, roots, frames, document, started, warn, restores, holder } =
+      context;
     const canvases = frames.map(({ element }) =>
       request.fullPage ? pageCanvas(element) : undefined,
     );
@@ -396,19 +381,6 @@ export class SnowyEngine {
       trace: true,
     });
 
-    // The converter reports a node it could not build with console.warn and moves on.
-    console.warn = (...args: unknown[]) => {
-      if (
-        typeof args[0] === "string" &&
-        args[0].startsWith("Failed to process node")
-      ) {
-        const error = args[1];
-        failures.push(error instanceof Error ? error.message : String(error));
-        return;
-      }
-      context.originalWarn.apply(console, args);
-    };
-
     try {
       request.progress("Building Figma layers", 45);
       await pause();
@@ -423,8 +395,11 @@ export class SnowyEngine {
           y: 0,
         })),
       ];
-      const result = await converter.convert({ frames: allFrames });
-      console.warn = context.originalWarn;
+      const failures: string[] = [];
+      const restoreWarn = collectConverterWarnings(failures);
+      const result = await converter
+        .convert({ frames: allFrames })
+        .finally(restoreWarn);
       request.signal.throwIfAborted();
       if (failures.length)
         warn(
@@ -908,6 +883,27 @@ export class SnowyEngine {
       converter.clearCache();
     }
   }
+}
+
+function collectConverterWarnings(failures: string[]) {
+  const original = console.warn;
+  const intercept = (...args: unknown[]) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].startsWith("Failed to process node")
+    ) {
+      const error = args[1];
+      failures.push(error instanceof Error ? error.message : String(error));
+    } else original.apply(console, args);
+  };
+  try {
+    Reflect.set(console, "warn", intercept);
+  } catch {
+    // Firefox's isolated content console may be read-only.
+  }
+  return () => {
+    if (console.warn === intercept) Reflect.set(console, "warn", original);
+  };
 }
 
 /** Per-side border widths: Figma strokes can differ per side. */

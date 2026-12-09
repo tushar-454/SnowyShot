@@ -1,3 +1,4 @@
+import { extensionApi } from "../lib/extension-api";
 import { fromBase64, toBase64 } from "@snowyshot/engine/bytes";
 import { defineBackground } from "wxt/utils/define-background";
 import { sceneSchema, maxCaptureBytes } from "@snowyshot/engine/scene";
@@ -10,7 +11,10 @@ import {
   registerDebuggerCleanup,
   setDevice,
 } from "../lib/debugger";
-import { localResource, readLocalFile } from "../lib/files";
+import { readLocalFile } from "../lib/files";
+import { captureFirefox } from "../lib/firefox-screenshot";
+import { folderPage } from "../lib/local-folder";
+import { fileAccessHelp, localResource } from "../lib/local-resource";
 
 const filesInProgress = new Map<number, number>();
 const actionsInProgress = new Map<number, Promise<void>>();
@@ -24,11 +28,9 @@ async function openInTab(tab: chrome.tabs.Tab, action: Action) {
   }
   if (
     tab.url.startsWith("file:") &&
-    !(await chrome.extension.isAllowedFileSchemeAccess())
+    !(await extensionApi.extension.isAllowedFileSchemeAccess())
   ) {
-    throw new Error(
-      "Enable Allow access to file URLs in the extension details, then retry.",
-    );
+    throw new Error(fileAccessHelp);
   }
   const id = tab.id;
   if (actionsInProgress.has(id)) await actionsInProgress.get(id);
@@ -37,7 +39,7 @@ async function openInTab(tab: chrome.tabs.Tab, action: Action) {
     // The toolbar script shares the isolated world with this probe, so it
     // can tell a live toolbar from a page that has none yet.
     const running = async () => {
-      const [probe] = await chrome.scripting.executeScript({
+      const [probe] = await extensionApi.scripting.executeScript({
         target: { tabId: id },
         func: () => Boolean((globalThis as { snowyShot?: unknown }).snowyShot),
       });
@@ -49,11 +51,11 @@ async function openInTab(tab: chrome.tabs.Tab, action: Action) {
       try {
         const alive = await running();
         if (!alive)
-          await chrome.scripting.executeScript({
+          await extensionApi.scripting.executeScript({
             target: { tabId: id },
             files: ["toolbar.js"],
           });
-        await chrome.tabs.sendMessage(
+        await extensionApi.tabs.sendMessage(
           id,
           {
             kind: "snowyshot.page",
@@ -69,7 +71,7 @@ async function openInTab(tab: chrome.tabs.Tab, action: Action) {
       }
     }
     throw new Error(
-      `Chromium could not start SnowyShot on this page. ${failure instanceof Error ? failure.message : ""}`,
+      `SnowyShot could not start on this page. ${failure instanceof Error ? failure.message : ""}`,
     );
   })();
   actionsInProgress.set(id, job);
@@ -88,15 +90,15 @@ async function launch(tab: chrome.tabs.Tab | undefined, action: Action) {
   const tabId = tab.id;
   try {
     await openInTab(tab, action);
-    await chrome.action.setBadgeText({ tabId, text: "" });
-    await chrome.action.setTitle({ tabId, title: idleTitle });
+    await extensionApi.action.setBadgeText({ tabId, text: "" });
+    await extensionApi.action.setTitle({ tabId, title: idleTitle });
   } catch (error) {
     // The badge and tooltip are per tab and reset when the tab navigates.
     const message = error instanceof Error ? error.message : unavailable;
     await Promise.all([
-      chrome.action.setBadgeText({ tabId, text: "!" }),
-      chrome.action.setBadgeBackgroundColor({ tabId, color: "#b45309" }),
-      chrome.action.setTitle({ tabId, title: `SnowyShot: ${message}` }),
+      extensionApi.action.setBadgeText({ tabId, text: "!" }),
+      extensionApi.action.setBadgeBackgroundColor({ tabId, color: "#b45309" }),
+      extensionApi.action.setTitle({ tabId, title: `SnowyShot: ${message}` }),
     ]).catch(() => {});
   }
 }
@@ -104,7 +106,7 @@ async function launch(tab: chrome.tabs.Tab | undefined, action: Action) {
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 async function shotTabs() {
-  const { shotTabs } = await chrome.storage.session.get("shotTabs");
+  const { shotTabs } = await extensionApi.storage.session.get("shotTabs");
   return (shotTabs || {}) as Record<string, string>;
 }
 
@@ -126,8 +128,8 @@ async function openScreenshot(
     height: request.height,
   });
   try {
-    const created = await chrome.tabs.create({
-      url: `${chrome.runtime.getURL("screenshot.html")}?id=${id}`,
+    const created = await extensionApi.tabs.create({
+      url: `${extensionApi.runtime.getURL("screenshot.html")}?id=${id}`,
       active: true,
       index: tab.index + 1,
       openerTabId: tab.id,
@@ -135,7 +137,7 @@ async function openScreenshot(
     if (created.id != null) {
       const owners = await shotTabs();
       owners[created.id] = id;
-      await chrome.storage.session.set({ shotTabs: owners });
+      await extensionApi.storage.session.set({ shotTabs: owners });
     }
   } catch (error) {
     await deleteScreenshot(id);
@@ -149,12 +151,12 @@ async function releaseScreenshot(tabId: number) {
   const id = owners[tabId];
   if (!id) return;
   delete owners[tabId];
-  await chrome.storage.session.set({ shotTabs: owners });
+  await extensionApi.storage.session.set({ shotTabs: owners });
   await deleteScreenshot(id);
 }
 
 async function downloadOwners() {
-  const { mediaJobs } = await chrome.storage.session.get("mediaJobs");
+  const { mediaJobs } = await extensionApi.storage.session.get("mediaJobs");
   return (mediaJobs || {}) as Record<string, number>;
 }
 
@@ -162,7 +164,7 @@ async function handle(
   request: Request,
   sender: chrome.runtime.MessageSender,
 ): Promise<unknown> {
-  if (sender.id !== chrome.runtime.id)
+  if (sender.id !== extensionApi.runtime.id)
     throw new Error("Untrusted extension sender.");
   const tab = sender.tab;
   if (
@@ -188,13 +190,17 @@ async function handle(
     }
     case "font.read": {
       const response = await fetch(
-        chrome.runtime.getURL(`fonts/${request.file}`),
+        extensionApi.runtime.getURL(`fonts/${request.file}`),
       );
       if (!response.ok) throw new Error("The bundled font couldn't be read.");
       return toBase64(new Uint8Array(await response.arrayBuffer()));
     }
     case "file.read": {
-      if (!(await getSettings()).localAssets || !tab.active)
+      if (
+        import.meta.env.FIREFOX ||
+        !(await getSettings()).localAssets ||
+        !tab.active
+      )
         throw new Error("Local asset reading is unavailable for this tab.");
       const count = filesInProgress.get(id) ?? 0;
       if (count >= 3)
@@ -208,7 +214,35 @@ async function handle(
         else filesInProgress.delete(id);
       }
     }
+    case "local-folder.open": {
+      if (
+        !import.meta.env.FIREFOX ||
+        !tab.active ||
+        !sender.url.startsWith("file:") ||
+        !sender.documentId ||
+        !(await extensionApi.extension.isAllowedFileSchemeAccess()) ||
+        !(await getSettings()).localAssets
+      )
+        throw new Error(
+          "Open the folder picker from an active local page with file access enabled.",
+        );
+      const picker = new URL(extensionApi.runtime.getURL(folderPage));
+      picker.search = new URLSearchParams({
+        tabId: String(id),
+        documentId: sender.documentId,
+        token: request.token,
+      }).toString();
+      await extensionApi.tabs.create({
+        url: picker.href,
+        windowId: tab.windowId,
+        index: tab.index + 1,
+        openerTabId: id,
+      });
+      return;
+    }
     case "screen.capture":
+      if (import.meta.env.FIREFOX)
+        return captureFirefox({ ...tab, id }, request, sender);
       return captureScreen(
         { ...tab, id },
         request.mode,
@@ -216,19 +250,28 @@ async function handle(
         request.rect,
       );
     case "shortcuts":
-      return chrome.commands.getAll();
+      return extensionApi.commands.getAll();
     case "screenshot.open":
       return openScreenshot(tab, request);
     case "screen.status":
-      return hasEmulation(id);
+      return !import.meta.env.FIREFOX && hasEmulation(id);
     case "emulate":
+      if (import.meta.env.FIREFOX) {
+        if (request.device)
+          throw new Error(
+            "Use the Responsive preview to capture a device layout.",
+          );
+        return;
+      }
       if (!tab.active && request.device)
         throw new Error("Activate this tab to emulate a device.");
       return setDevice(id, request.device);
     case "media.download": {
       if (
         !tab.active ||
-        !(await chrome.permissions.contains({ permissions: ["downloads"] }))
+        !(await extensionApi.permissions.contains({
+          permissions: ["downloads"],
+        }))
       ) {
         throw new Error(
           "Enable download controls in SnowyShot settings first.",
@@ -245,13 +288,13 @@ async function handle(
       const owners = await downloadOwners();
       if (Object.keys(owners).length > 40)
         throw new Error("Finish an active download before starting another.");
-      const downloadId = await chrome.downloads.download({
+      const downloadId = await extensionApi.downloads.download({
         url: url.href,
         saveAs: true,
         conflictAction: "uniquify",
       });
       owners[downloadId] = id;
-      await chrome.storage.session.set({ mediaJobs: owners });
+      await extensionApi.storage.session.set({ mediaJobs: owners });
       return downloadId;
     }
     case "media.status":
@@ -260,13 +303,13 @@ async function handle(
       if (owners[request.id] !== id)
         throw new Error("This media download belongs to another tab.");
       if (request.kind === "media.cancel")
-        return chrome.downloads.cancel(request.id);
-      const [result] = await chrome.downloads.search({ id: request.id });
+        return extensionApi.downloads.cancel(request.id);
+      const [result] = await extensionApi.downloads.search({ id: request.id });
       if (!result)
         throw new Error("The browser download is no longer available.");
       if (result.state !== "in_progress") {
         delete owners[request.id];
-        await chrome.storage.session.set({ mediaJobs: owners });
+        await extensionApi.storage.session.set({ mediaJobs: owners });
       }
       return {
         bytes: result.bytesReceived,
@@ -279,27 +322,29 @@ async function handle(
 }
 
 export default defineBackground(() => {
-  registerDebuggerCleanup();
-  chrome.tabs.onRemoved.addListener((tabId) => {
+  if (!import.meta.env.FIREFOX) registerDebuggerCleanup();
+  extensionApi.tabs.onRemoved.addListener((tabId) => {
     void releaseScreenshot(tabId).catch(() => {});
   });
-  chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-    const parsed = requests.safeParse(message);
-    if (!parsed.success) return false;
-    void handle(parsed.data, sender).then(
-      (value) => respond({ ok: true, value }),
-      (error) =>
-        respond({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-    );
-    return true;
-  });
-  chrome.action.onClicked.addListener((tab) => {
+  extensionApi.runtime.onMessage.addListener(
+    (message: unknown, sender, respond) => {
+      const parsed = requests.safeParse(message);
+      if (!parsed.success) return false;
+      void handle(parsed.data, sender).then(
+        (value) => respond({ ok: true, value }),
+        (error) =>
+          respond({
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+      );
+      return true;
+    },
+  );
+  extensionApi.action.onClicked.addListener((tab) => {
     void launch(tab, "open");
   });
-  chrome.commands.onCommand.addListener((command, tab) => {
+  extensionApi.commands.onCommand.addListener((command, tab) => {
     const actions: Partial<Record<string, Action>> = {
       "open-toolbar": "toggle",
       "select-element": "select",

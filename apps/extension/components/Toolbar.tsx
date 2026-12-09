@@ -1,3 +1,4 @@
+import { extensionApi } from "../lib/extension-api";
 import { toBase64 } from "@snowyshot/engine/bytes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Clipboard, Download, X } from "lucide-react";
@@ -25,6 +26,7 @@ import { colorValue, pixelPicker } from "../lib/color";
 import { deepTarget } from "../lib/inspect";
 import { region, screenshot } from "../lib/screenshot";
 import { pageSnapshot } from "../lib/snapshot";
+import { clearLocalFolder, openLocalFolder } from "../lib/local-folder";
 import { AssetGrabber } from "./toolbar/AssetGrabber";
 import { Bar } from "./toolbar/Bar";
 import { ExtraPanel, type ExtraId } from "./toolbar/ExtraPanel";
@@ -60,6 +62,7 @@ type Outcome =
   | { kind: "error"; text: string };
 type Work = { stage: string; percent?: number };
 type Frames = { html: string; notes: string[] };
+export type ToolbarAction = Action | "local-folder-ready";
 
 const screenshotName = (shot: Shot) =>
   `snowyshot-${shot.width}x${shot.height}.${shot.blob.type.split("/")[1] || "png"}`;
@@ -90,7 +93,7 @@ export function Toolbar({
   onClosed,
 }: {
   host: HTMLElement;
-  listen: (handler: (action: Action) => void) => () => void;
+  listen: (handler: (action: ToolbarAction) => void) => () => void;
   /** Called once the exit animation ends; the owner removes the toolbar. */
   onClosed: () => void;
 }) {
@@ -135,6 +138,8 @@ export function Toolbar({
     () =>
       getSettings().then(
         (loaded) => {
+          if (import.meta.env.FIREFOX && !loaded.localAssets)
+            clearLocalFolder();
           hiddenNow.current = loaded.hidden;
           setSettings(loaded);
         },
@@ -154,7 +159,7 @@ export function Toolbar({
       void load();
     };
     changed();
-    void chrome.storage.local.get("customViewport").then(
+    void extensionApi.storage.local.get("customViewport").then(
       ({ customViewport }) => {
         const parsed = emulation.safeParse(customViewport);
         if (parsed.success)
@@ -166,9 +171,9 @@ export function Toolbar({
       },
       () => {},
     );
-    chrome.storage.onChanged.addListener(changed);
+    extensionApi.storage.onChanged.addListener(changed);
     return () => {
-      chrome.storage.onChanged.removeListener(changed);
+      extensionApi.storage.onChanged.removeListener(changed);
       job.current?.abort();
       dropper.current?.abort();
       clearTimeout(leaving.current);
@@ -251,7 +256,8 @@ export function Toolbar({
     discard.current = true;
     exit();
     report("");
-    void send({ kind: "emulate", device: null }).catch(() => {});
+    if (import.meta.env.FIREFOX) clearLocalFolder();
+    else void send({ kind: "emulate", device: null }).catch(() => {});
     setPhase("closing");
     leaving.current = setTimeout(onClosed, reducedMotion() ? 0 : leaveMs);
   }, [exit, onClosed]);
@@ -334,7 +340,7 @@ export function Toolbar({
           autoLayout: preferences.autoLayout,
           localFile:
             preferences.localAssets && location.protocol === "file:"
-              ? localFile
+              ? (url) => localFile(url, signal)
               : undefined,
           progress: (stage, percent) => setWork({ stage, percent }),
         });
@@ -550,7 +556,7 @@ export function Toolbar({
       setOutcome(undefined);
       setDevice(next);
       if (next.kind === "custom")
-        void chrome.storage.local
+        void extensionApi.storage.local
           .set({
             customViewport: {
               width: next.width,
@@ -656,11 +662,14 @@ export function Toolbar({
     (choice: MoreChoice) => {
       if (choice === "settings") {
         setMenu(null);
-        void chrome.runtime
+        void extensionApi.runtime
           .openOptionsPage()
           .catch((error) => report(describe(error)));
       } else if (choice === "close") close();
-      else if (choice === "details") {
+      else if (choice === "local-folder") {
+        setMenu(null);
+        void openLocalFolder().catch((error) => report(describe(error)));
+      } else if (choice === "details") {
         setMenu(null);
         showDetails(true);
       } else if (choice === "shots") {
@@ -688,6 +697,10 @@ export function Toolbar({
   useEffect(
     () =>
       listen((action) => {
+        if (action === "local-folder-ready") {
+          report("Page folder ready. Capture again to include its assets.");
+          return;
+        }
         if (action === "toggle" && !closing.current) {
           close();
           return;
@@ -1154,6 +1167,12 @@ export function Toolbar({
             dock={dock}
             hidden={hiddenTools}
             hasCapture={!!capture}
+            canChooseFolder={
+              import.meta.env.FIREFOX &&
+              location.protocol === "file:" &&
+              settings.localAssets &&
+              !work
+            }
             onToggle={toggleTool}
             onChoose={choose}
           />

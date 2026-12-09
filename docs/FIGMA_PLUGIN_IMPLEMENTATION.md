@@ -78,6 +78,10 @@ Raw output: `test-results/figma-benchmark/results.json`. Figma's own layer creat
 
 Hung font loads, stale 100% progress, unrecoverable cancel, hidden failed subtrees, droppable terminal messages and silent script-built blank areas were fixed and tested against the mock. The original PeptoMemo page was not available and is **not reproduced**. Real-Figma verification is **pending**. Full record: [FIGMA_PLUGIN_RELIABILITY.md](FIGMA_PLUGIN_RELIABILITY.md).
 
+## Shared engine regression after the Firefox port
+
+`pnpm test:figma` passed all 182 tests. Chrome 158.0.8127.107 passed the mock Figma browser projects across the initial run and retry (17 end-to-end, 3 offline, 17 visual, 4 benchmark). The retry rebuilt the generated harness after a concurrent browser test cleared it. The plugin was exercised against the repository’s mock Figma API.
+
 ## Known limitations
 
 - **Figit drops SVG shapes filled with `url(#gradient)`** and keeps `preserveAspectRatio="none"` SVGs at their viewBox size. This is why `offline.html` scores lowest. It is an engine limitation shared with the extension.

@@ -9,7 +9,7 @@ import {
   toggleableTools,
   tools,
 } from "../../apps/extension/lib/settings";
-import { localResource } from "../../apps/extension/lib/files";
+import { localResource } from "../../apps/extension/lib/local-resource";
 
 describe("tool geometry", () => {
   test("normalizes reverse-direction drag and independent edge distances", () => {

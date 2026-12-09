@@ -1,3 +1,4 @@
+import { extensionApi } from "./extension-api";
 import { z } from "zod";
 
 export const tools = [
@@ -84,11 +85,13 @@ export const defaults: Settings = {
 };
 
 export async function getSettings() {
-  const { settings } = await chrome.storage.local.get("settings");
+  const { settings } = await extensionApi.storage.local.get("settings");
   const parsed = settingsSchema.safeParse({ ...defaults, ...(settings ?? {}) });
   return parsed.success ? parsed.data : defaults;
 }
 
 export async function setSettings(settings: Settings) {
-  await chrome.storage.local.set({ settings: settingsSchema.parse(settings) });
+  await extensionApi.storage.local.set({
+    settings: settingsSchema.parse(settings),
+  });
 }

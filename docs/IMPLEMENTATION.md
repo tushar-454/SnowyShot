@@ -116,3 +116,17 @@ Test-harness note: Chrome's `Extensions.triggerAction` hook intermittently drops
 The root `package.json` supplies the version for the browser manifest, the extension ZIP, and the Figma plugin build ID and ZIP. The GitHub Actions upload selects the exact ZIP for that version, and the release job uses its filename to derive the tag and title.
 
 `pnpm build` and `pnpm zip` produced `apps/extension/.output/snowyshot-1.1.0-chrome.zip`. The archive has manifest version `1.1.0`, and its 27 files match the unpacked build byte for byte. The local ZIP's SHA-256 is `624bb65d4fba2794edad1206669dcd39881d2e582c59f485cc121a816a482da6`. The optional source ZIP also uses `1.1.0`.
+
+## Firefox support
+
+- WXT builds desktop Firefox MV3 and Chromium from the same extension and conversion pipeline. Firefox uses an event background page and active-tab screenshot capture. The folder picker accepts a user-selected directory in an extension page, passes bounded assets to the source document, and drops them on navigation or toolbar close.
+- Firefox’s isolated content console can be read-only. SnowyEngine collects Figit console warnings where the method is writable and preserves conversion cleanup. The pinned Figit Kiwi patch normalizes `TextEncoder` output from Firefox’s content-script realm before writing it.
+- The GitHub release job takes both version-matched ZIPs from validation and writes a checksum for each. Firefox’s unsigned ZIP is intended for temporary installation.
+- `pnpm check` passed with 244 tests. Chrome 158.0.8127.107 passed all 25 extension browser, offline, and visual tests. Firefox ESR 153.8.0 passed both packaged add-on tests. They exercise offline file capture with and without the folder fallback, clipboard HTML, decoded Kiwi, archive round-trip, responsive capture, screenshot geometry at DPR 1 and 2, masking, and toolbar cleanup after navigation. BiDi supplies the folder selection in the tests. The OS-native folder dialog and paste into real Figma Design remain manual checks.
+- Both local ZIPs matched their unpacked builds byte for byte. The release shell passed local checks for release creation, rerun uploads, checksum verification, and failure when the Firefox artifact is missing. The GitHub upload CLI was stubbed for these checks.
+- The shared engine passed 182 Figma plugin tests and all 41 browser cases across the initial mock run and retry. The [Figma implementation record](FIGMA_PLUGIN_IMPLEMENTATION.md#shared-engine-regression-after-the-firefox-port) has the project breakdown.
+
+| Local v1.1.0 ZIP              | SHA-256                                                            |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `snowyshot-1.1.0-chrome.zip`  | `5535568a484999bd830bd3bb4dccf84c1ed5d45ca5c3b2e28d524de0d784f524` |
+| `snowyshot-1.1.0-firefox.zip` | `058064b7b39b89fed8a72ca40ef95d21387e875170e33b6c7a20f9176f1da9ea` |

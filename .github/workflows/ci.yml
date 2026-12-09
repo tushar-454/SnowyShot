@@ -12,6 +12,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,21 +40,42 @@ jobs:
           name: snowyshot-visual-diagnostics
           path: test-results/**/attachments/*.png
           if-no-files-found: warn
-      - name: Package Chromium extension
+      - name: Package browser extensions
         id: package
+        shell: bash
         run: |
           pnpm zip
+          pnpm zip:firefox
           version="$(node -p "require('./package.json').version")"
-          echo "zip=apps/extension/.output/snowyshot-${version}-chrome.zip" >> "$GITHUB_OUTPUT"
+          expected_manifest_version="${version%%[-+]*}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          for browser in chrome firefox; do
+            zip="apps/extension/.output/snowyshot-${version}-${browser}.zip"
+            test -f "$zip" || { echo "::error::Missing $zip"; exit 1; }
+            manifest_version="$(unzip -p "$zip" manifest.json | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version")"
+            test "$manifest_version" = "$expected_manifest_version" || { echo "::error::Version mismatch in $zip"; exit 1; }
+            echo "$browser=$zip" >> "$GITHUB_OUTPUT"
+          done
+      - uses: browser-actions/setup-firefox@v1
+        with:
+          firefox-version: latest-esr
+      - run: pnpm test:firefox
+        env:
+          SNOWY_FIREFOX_ZIP: ${{ steps.package.outputs.firefox }}
       - uses: actions/upload-artifact@v7
         with:
           name: snowyshot-chromium
-          path: ${{ steps.package.outputs.zip }}
+          path: ${{ steps.package.outputs.chrome }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: snowyshot-firefox
+          path: ${{ steps.package.outputs.firefox }}
           include-hidden-files: true
           if-no-files-found: error
 
-  # Publishes the zip that just passed validation as a GitHub Release, so
-  # anyone can download it from the Releases page. Runs only for pushes to main.
+  # Publish the validated browser packages on pushes to main.
   release:
     needs: validate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -68,6 +91,10 @@ jobs:
         with:
           name: snowyshot-chromium
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: snowyshot-firefox
+          path: dist
 
       - name: Publish GitHub Release
         env:
@@ -75,30 +102,38 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           BUILD: ${{ github.run_number }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          zip="$(find dist -name 'snowyshot-*-chrome.zip' -print -quit)"
-          test -n "$zip" || { echo "::error::No extension zip in the artifact"; exit 1; }
-          name="$(basename "$zip")"
-          version="${name#snowyshot-}"
-          version="${version%-chrome.zip}"
-          tag="v${version}-build.${BUILD}"
+          chromium="snowyshot-${VERSION}-chrome.zip"
+          firefox="snowyshot-${VERSION}-firefox.zip"
+          tag="v${VERSION}-build.${BUILD}"
 
           mkdir release
-          cp "$zip" release/
-          (cd release && sha256sum "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cp "dist/$chromium" "dist/$firefox" release/
+          (cd release && sha256sum "$chromium" "$firefox" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
 
           cat > notes.md <<NOTES
           ## Install in a Chromium-based browser
 
           Works in Chrome, Edge, Brave, Opera, Vivaldi, Arc and other Chromium browsers.
 
-          1. Download \`${name}\` below and unzip it into a folder.
+          1. Download \`${chromium}\` below and unzip it into a folder.
           2. Open \`chrome://extensions\` (\`edge://extensions\` in Edge, \`brave://extensions\` in Brave).
           3. Turn on **Developer mode**.
           4. Click **Load unpacked** and select the unzipped folder.
 
           Keep the folder in place; the browser loads the extension from it.
           To update, download the newer zip, replace the folder contents and click the reload icon on the extension card.
+
+          ## Install temporarily in desktop Firefox 153+
+
+          1. Download \`${firefox}\` below.
+          2. Open \`about:debugging#/runtime/this-firefox\` in Firefox.
+          3. Click **Load Temporary Add-on** and select the ZIP.
+
+          Firefox removes this unsigned add-on when it restarts. Repeat these steps to load it again.
+
+          ## Verify downloads
 
           Verify the download with \`SHA256SUMS.txt\`: \`sha256sum -c SHA256SUMS.txt\`.
 
@@ -111,7 +146,7 @@ jobs:
           else
             gh release create "$tag" release/* \
               --target "$SHA" \
-              --title "SnowyShot ${version} (build ${BUILD})" \
+              --title "SnowyShot ${VERSION} (build ${BUILD})" \
               --notes-file notes.md \
               --generate-notes \
               --latest

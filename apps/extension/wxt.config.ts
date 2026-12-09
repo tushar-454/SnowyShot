@@ -6,7 +6,7 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   manifestVersion: 3,
   vite: () => ({ plugins: [tailwindcss()] }),
-  manifest: {
+  manifest: ({ browser }) => ({
     name: "SnowyShot",
     version_name: version,
     description: "The offline-first web toolkit for Figma.",
@@ -15,8 +15,17 @@ export default defineConfig({
       "scripting",
       "storage",
       "clipboardWrite",
-      "debugger",
+      ...(browser === "firefox" ? [] : (["debugger"] as const)),
     ],
+    ...(browser === "firefox" && {
+      browser_specific_settings: {
+        gecko: {
+          id: "snowyshot@tushar-454.github.io",
+          strict_min_version: "153.0",
+          data_collection_permissions: { required: ["none"] },
+        },
+      },
+    }),
     // No popup: a click on the toolbar icon starts the floating toolbar.
     action: { default_title: "Open SnowyShot" },
     optional_permissions: ["downloads"],
@@ -39,11 +48,10 @@ export default defineConfig({
       measure: { description: "Measure spacing" },
       color: { description: "Sample element color" },
     },
-  },
+  }),
   zip: {
     name: "snowyshot",
-    artifactTemplate: "{{name}}-{{versionName}}-{{browser}}{{modeSuffix}}.zip",
-    sourcesTemplate: "{{name}}-{{versionName}}-sources{{modeSuffix}}.zip",
-    excludeSources: ["**/test-results/**"],
+    artifactTemplate: `{{name}}-${version}-{{browser}}{{modeSuffix}}.zip`,
+    zipSources: false,
   },
 });
