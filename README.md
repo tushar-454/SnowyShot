@@ -11,7 +11,9 @@ Use Node.js 24 LTS and the pnpm version pinned in package.json.
 
 **Prebuilt zip:** download `snowyshot-<version>-chrome.zip` from the [latest release](https://github.com/tushar-454/SnowyShot/releases/latest), unzip it, then use **Load unpacked** on the unzipped folder (steps below). Every push to `main` that passes CI publishes a new release (tagged `v<version>-build.<n>`) from the `release` job in `.github/workflows/ci.yml`, with the tested zip and a `SHA256SUMS.txt`.
 
-Open **Extensions** in Chrome (chrome://extensions) or Brave (brave://extensions). Enable **Developer mode**, choose **Load unpacked**, and select **apps/extension/.output/chrome-mv3**. Use **pnpm dev** for automatic rebuilding. Run **pnpm zip** to produce **apps/extension/.output/snowyshot-0.1.0-chrome.zip**.
+Open **Extensions** in Chrome (chrome://extensions) or Brave (brave://extensions). Enable **Developer mode**, choose **Load unpacked**, and select **apps/extension/.output/chrome-mv3**. Use **pnpm dev** for automatic rebuilding. Run **pnpm zip** to produce `apps/extension/.output/snowyshot-<version>-chrome.zip`.
+
+Set the release version in the root `package.json`. The extension manifest, extension ZIP, GitHub release tag, and Figma plugin build ID and ZIP all use that version.
 
 ## SnowyShot for Figma (plugin)
 

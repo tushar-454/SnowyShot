@@ -1,5 +1,6 @@
 import { defineConfig } from "wxt";
 import tailwindcss from "@tailwindcss/vite";
+import { version } from "../../package.json";
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
@@ -7,6 +8,7 @@ export default defineConfig({
   vite: () => ({ plugins: [tailwindcss()] }),
   manifest: {
     name: "SnowyShot",
+    version_name: version,
     description: "The offline-first web toolkit for Figma.",
     permissions: [
       "activeTab",
@@ -38,5 +40,10 @@ export default defineConfig({
       color: { description: "Sample element color" },
     },
   },
-  zip: { name: "snowyshot", excludeSources: ["**/test-results/**"] },
+  zip: {
+    name: "snowyshot",
+    artifactTemplate: "{{name}}-{{versionName}}-{{browser}}{{modeSuffix}}.zip",
+    sourcesTemplate: "{{name}}-{{versionName}}-sources{{modeSuffix}}.zip",
+    excludeSources: ["**/test-results/**"],
+  },
 });

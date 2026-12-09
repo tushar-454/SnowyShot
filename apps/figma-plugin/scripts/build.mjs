@@ -8,18 +8,15 @@ import {
   stat,
 } from "node:fs/promises";
 import { resolve } from "node:path";
+import release from "../../../package.json" with { type: "json" };
 
 const root = resolve(import.meta.dirname, "..");
 const dist = resolve(root, "dist");
 const watch = process.argv.includes("--watch");
 
-const version = JSON.parse(
-  await readFile(resolve(root, "package.json"), "utf8"),
-).version;
-
 async function once() {
   // One id for all three bundles of this build, so they can verify each other.
-  process.env.SNOWYSHOT_BUILD_ID = `${version}-${Date.now().toString(36)}`;
+  process.env.SNOWYSHOT_BUILD_ID = `${release.version}-${Date.now().toString(36)}`;
   await rm(dist, { recursive: true, force: true });
   await mkdir(dist, { recursive: true });
   await build({ configFile: resolve(root, "vite.main.config.ts"), root });

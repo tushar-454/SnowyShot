@@ -38,11 +38,16 @@ jobs:
           name: snowyshot-visual-diagnostics
           path: test-results/**/attachments/*.png
           if-no-files-found: warn
-      - run: pnpm zip
+      - name: Package Chromium extension
+        id: package
+        run: |
+          pnpm zip
+          version="$(node -p "require('./package.json').version")"
+          echo "zip=apps/extension/.output/snowyshot-${version}-chrome.zip" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: snowyshot-chromium
-          path: apps/extension/.output/snowyshot-*-chrome.zip
+          path: ${{ steps.package.outputs.zip }}
           include-hidden-files: true
           if-no-files-found: error
 

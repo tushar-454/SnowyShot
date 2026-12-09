@@ -2,6 +2,7 @@ import { zipSync } from "fflate";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import release from "../../../package.json" with { type: "json" };
 
 // Packages dist/ into a reproducible ZIP: sorted entries, fixed timestamps.
 const root = resolve(import.meta.dirname, "..");
@@ -9,7 +10,6 @@ const dist = resolve(root, "dist");
 const manifest = JSON.parse(
   await readFile(resolve(dist, "manifest.json"), "utf8"),
 );
-const pkg = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 const names = [
   "manifest.json",
   manifest.main,
@@ -25,7 +25,7 @@ for (const name of names)
   ];
 const out = resolve(root, "artifacts");
 await mkdir(out, { recursive: true });
-const target = resolve(out, `snowyshot-figma-plugin-${pkg.version}.zip`);
+const target = resolve(out, `snowyshot-figma-plugin-${release.version}.zip`);
 const bytes = zipSync(files);
 await writeFile(target, bytes);
 const sha = createHash("sha256").update(bytes).digest("hex");
