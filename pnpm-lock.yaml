@@ -172,6 +172,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@figit/dom-to-figma@0.2.4': fb4c45a9d1f21c019ad419608e113fb8660482607cf7cf19c2cddca5112ebf7d
   '@figit/fig-kiwi@0.2.0': 3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e
 
 importers:
@@ -365,7 +366,7 @@ importers:
     dependencies:
       '@figit/dom-to-figma':
         specifier: 0.2.4
-        version: 0.2.4
+        version: 0.2.4(patch_hash=fb4c45a9d1f21c019ad419608e113fb8660482607cf7cf19c2cddca5112ebf7d)
       '@figit/fig-kiwi':
         specifier: 0.2.0
         version: 0.2.0(patch_hash=3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e)
@@ -3093,7 +3094,7 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 2.5.0
 
-  '@figit/dom-to-figma@0.2.4':
+  '@figit/dom-to-figma@0.2.4(patch_hash=fb4c45a9d1f21c019ad419608e113fb8660482607cf7cf19c2cddca5112ebf7d)':
     dependencies:
       '@figit/fig-kiwi': 0.2.0(patch_hash=3c98be92d01ee44ecb64db1a7d2047090c0e6d00fc8b6a6be4c2c8c2b8270c5e)
       colorjs.io: 0.6.1

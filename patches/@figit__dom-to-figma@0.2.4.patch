@@ -1,0 +1,253 @@
+diff --git a/dist/figma.d.mts b/dist/figma.d.mts
+index 28c927b95f9e0749fa734c69139fbcfb712ff812..fd920b7d281a822c94e3b7b8df62242fe9a9553d 100644
+--- a/dist/figma.d.mts
++++ b/dist/figma.d.mts
+@@ -529,6 +529,8 @@ type FigmaConverterConfig = {
+    * absolutely, disabling auto-layout inference entirely.
+    */
+   layout?: ConverterLayout;
++  /** Supply the browser's explicit visual lines for an entire DOM text run. */
++  measureTextLines?: (text: Text) => { lines: readonly string[]; lineHeight: number } | undefined;
+   /**
+    * When `true`, `convert()` also returns a {@link ConvertTrace} mapping every
+    * emitted node back to its source DOM element. Off by default and adds no
+diff --git a/dist/figma.mjs b/dist/figma.mjs
+index 856a115586b4be2460d235a3ff4b14b34a9569a2..e450217634ec1180d283fce9d9810d741579c04b 100644
+--- a/dist/figma.mjs
++++ b/dist/figma.mjs
+@@ -5628,7 +5628,7 @@ function breakLongWord(font, word, maxWidth, metrics, fontSize, options) {
+ * ```
+ */
+ function calculateWrappedLayout(font, text, metrics, fontSize, options = {}) {
+-	const { maxWidth, wordWrap = true, breakWords = false, letterSpacing = 0, lineHeight: customLineHeight, wrapTolerance = 2 } = options;
++	const { maxWidth, wordWrap = true, breakWords = false, letterSpacing = 0, lineHeight: customLineHeight, wrapTolerance = 2, explicitLines } = options;
+ 	const lines = [];
+ 	const lineHeight = customLineHeight ?? metrics.lineHeight / metrics.unitsPerEm * fontSize;
+ 	if (maxWidth && wordWrap) {
+@@ -5712,15 +5712,17 @@ function calculateWrappedLayout(font, text, metrics, fontSize, options = {}) {
+ 			});
+ 		}
+ 	} else {
+-		const positions = calculateGlyphPositions(font, text, metrics, fontSize, { letterSpacing });
+-		const width = positions.length > 0 ? (positions.at(-1)?.x ?? 0) + (positions.at(-1)?.advance ?? 0) : 0;
+-		lines.push({
+-			characters: text,
+-			positions,
+-			width,
+-			height: lineHeight,
+-			baseline: calculateBaselineFromLineHeight(lineHeight, metrics, fontSize)
+-		});
++		for (const characters of explicitLines ?? [text]) {
++			const positions = calculateGlyphPositions(font, characters, metrics, fontSize, { letterSpacing });
++			const last = positions.at(-1);
++			lines.push({
++				characters,
++				positions,
++				width: last ? last.x + last.advance : 0,
++				height: lineHeight,
++				baseline: calculateBaselineFromLineHeight(lineHeight, metrics, fontSize)
++			});
++		}
+ 	}
+ 	const totalWidth = Math.max(...lines.map((line) => line.width));
+ 	return {
+@@ -5835,7 +5837,8 @@ function processTextLayout(font, text, options) {
+ 			breakWords: options.wrapping?.breakWords ?? false,
+ 			alignment: options.alignment,
+ 			containerWidth: options.containerWidth,
+-			lineHeight: options.lineHeight
++			lineHeight: options.lineHeight,
++			explicitLines: options.wrapping?.explicitLines
+ 		};
+ 		let multiLineLayout = calculateWrappedLayout(font, text, metrics, options.fontSize, wrappingOptions);
+ 		if (options.alignment && options.alignment !== "left") multiLineLayout = applyPerLineAlignment(multiLineLayout, options.alignment, options.containerWidth);
+@@ -5919,8 +5922,33 @@ function isTextOnSingleLine(node) {
+ 	for (const rect of rects) if (!lineTops.some((top) => Math.abs(top - rect.top) < topJitterTolerance)) lineTops.push(rect.top);
+ 	return lineTops.length <= 1;
+ }
++// Map the shaped glyphs back to the explicit paragraph text, including UTF-16
++// units and newline offsets. The newline itself has no glyph.
++function explicitLineIndices(lines) {
++	const glyphIndices = [];
++	const characterOffsets = [];
++	const lineRanges = [];
++	let index = 0;
++	for (const [lineIndex, line] of lines.entries()) {
++		const start = index;
++		const x = line.positions[0]?.x ?? 0;
++		for (const position of line.positions) {
++			glyphIndices.push(index);
++			for (let unit = 0; unit < position.character.length; unit++) {
++				characterOffsets.push(position.x - x);
++				index++;
++			}
++		}
++		lineRanges.push({ start, end: index });
++		if (lineIndex < lines.length - 1) {
++			characterOffsets.push(line.width);
++			index++;
++		}
++	}
++	return { glyphIndices, characterOffsets, lineRanges };
++}
+ async function nodeToTextNodeChange(node, options) {
+-	const { guid, parentGuid, childIndex, position, registerBlob, size, inheritedProperties, textContent, fontCache } = options;
++	const { guid, parentGuid, childIndex, position, registerBlob, size, inheritedProperties, textContent, fontCache, measuredLines } = options;
+ 	const isTextNodeValue = isTextNode(node);
+ 	const element = isTextNodeValue ? node.parentElement : node;
+ 	if (!element) throw new Error("Element not found");
+@@ -5962,9 +5990,10 @@ async function nodeToTextNodeChange(node, options) {
+ 	const figmaTextDecoration = cssToFigmaTextDecorationMap[textDecoration] ?? "NONE";
+ 	const textTransform = computedStyle.textTransform || "none";
+ 	const figmaTextCase = cssToFigmaTextCaseMap[textTransform] ?? "ORIGINAL";
+-	const text = applyCssTextTransform(rawText, textTransform);
+-	const lineHeight = computedStyle.lineHeight !== "normal" ? Number.parseFloat(computedStyle.lineHeight) : fontSize * 1.2;
+-	const isSingleLine = isTextOnSingleLine(node);
++	const explicitLines = measuredLines?.lines;
++	const text = explicitLines ? explicitLines.join("\n") : applyCssTextTransform(rawText, textTransform);
++	const lineHeight = measuredLines?.lineHeight ?? (computedStyle.lineHeight !== "normal" ? Number.parseFloat(computedStyle.lineHeight) : fontSize * 1.2);
++	const isSingleLine = !explicitLines && isTextOnSingleLine(node);
+ 	const letterSpacing = computedStyle.letterSpacing !== "normal" ? Number.parseFloat(computedStyle.letterSpacing) : 0;
+ 	const widthBuffer = getWidthBuffer(fontWeight, fontSize);
+ 	const adjustedSize = {
+@@ -5977,55 +6006,60 @@ async function nodeToTextNodeChange(node, options) {
+ 	};
+ 	const { font, ...styles } = parseTextProperties(element);
+ 	const loadedFont = await fontCache.get(font);
+-	const wrappingContainerWidth = nodeSize.width + widthBuffer;
++	const wrappingContainerWidth = explicitLines ? nodeSize.width : nodeSize.width + widthBuffer;
++	const layoutLineHeight = measuredLines?.lineHeight ?? styles.lineHeight;
+ 	const layout = processTextLayout(loadedFont.font, text, {
+ 		fontSize: styles.fontSize,
+ 		spacing: { letterSpacing: styles.letterSpacing },
+ 		alignment: styles.textAlign,
+ 		containerWidth: wrappingContainerWidth,
+-		lineHeight: styles.lineHeight,
++		lineHeight: layoutLineHeight,
+ 		wrapping: {
+ 			enabled: true,
+-			wordWrap: !isSingleLine,
+-			breakWords: false
++			wordWrap: !isSingleLine && !explicitLines,
++			breakWords: false,
++			explicitLines
+ 		}
+ 	});
+-	const glyphs = processGlyphs(loadedFont, text, {
++	const glyphs = processGlyphs(loadedFont, explicitLines ? explicitLines.join("") : text, {
+ 		fontSize: styles.fontSize,
+ 		includeWhitespace: true
+ 	}, registerBlob);
+ 	const baselines = buildBaselines(layout, styles.fontSize, styles.textAlign, nodeSize.width, loadedFont.metrics);
+-	const characterOffsets = buildCharacterOffsets(layout);
++	const explicitLayout = explicitLines && layout.multiLineLayout;
++	const explicitIndices = explicitLayout ? explicitLineIndices(explicitLayout.lines) : undefined;
++	const characterOffsets = explicitIndices?.characterOffsets ?? buildCharacterOffsets(layout);
+ 	const decorationType = figmaTextDecoration === "UNDERLINE" ? "underline" : "none";
+ 	const decorations = processTextDecorations(layout, loadedFont.font, text, {
+ 		decorationType,
+ 		fontSize: styles.fontSize,
+ 		respectGlyphDescent: true
+ 	});
++	const textLines = explicitLines ?? [text];
+ 	const result = {
+ 		textData: {
+ 			characters: text,
+-			lines: [{
++			lines: textLines.map(() => ({
+ 				lineType: "PLAIN",
+ 				styleId: 0,
+ 				indentationLevel: 0,
+ 				sourceDirectionality: "AUTO",
+ 				listStartOffset: 0,
+ 				isFirstLineOfList: false
+-			}]
++			}))
+ 		},
+ 		derivedTextData: {
+ 			layoutSize: {
+-				x: layout.bounds.width,
+-				y: layout.bounds.height
++				x: explicitLayout ? explicitLayout.totalWidth : layout.bounds.width,
++				y: explicitLayout ? explicitLayout.totalHeight : layout.bounds.height
+ 			},
+ 			baselines: baselines.map((baseline, index) => {
+ 				let lineWidth = 0;
+ 				let baselineX = 0;
+-				const lineHeight = styles.lineHeight;
++				const lineHeight = layoutLineHeight;
+ 				let lineY = 0;
+-				const firstCharacter = baseline.characterStart;
+-				const endCharacter = baseline.characterEnd;
++				const firstCharacter = explicitIndices?.lineRanges[index]?.start ?? baseline.characterStart;
++				const endCharacter = explicitIndices?.lineRanges[index]?.end ?? baseline.characterEnd;
+ 				if (layout.isMultiLine && layout.multiLineLayout) {
+ 					const line = layout.multiLineLayout.lines[index];
+ 					lineWidth = line ? line.width : 0;
+@@ -6073,7 +6107,7 @@ async function nodeToTextNodeChange(node, options) {
+ 						y: pos.y
+ 					},
+ 					fontSize: styles.fontSize,
+-					firstCharacter: i,
++					firstCharacter: explicitIndices?.glyphIndices[i] ?? i,
+ 					advance: pos.advance / styles.fontSize,
+ 					rotation: 0
+ 				};
+@@ -6091,7 +6125,7 @@ async function nodeToTextNodeChange(node, options) {
+ 			truncationStartIndex: -1,
+ 			truncatedHeight: -1,
+ 			logicalIndexToCharacterOffsetMap: characterOffsets,
+-			derivedLines: [{ directionality: "LTR" }],
++			derivedLines: textLines.map(() => ({ directionality: "LTR" })),
+ 			...decorations.length > 0 && { decorations }
+ 		}
+ 	};
+@@ -6138,6 +6172,7 @@ async function nodeToTextNodeChange(node, options) {
+ 		},
+ 		textData: result.textData,
+ 		derivedTextData: result.derivedTextData,
++		...explicitIndices && { textAutoResize: "HEIGHT" },
+ 		strokeWeight: 1,
+ 		strokeAlign: "OUTSIDE",
+ 		strokeJoin: "MITER",
+@@ -6837,6 +6872,7 @@ async function convertElement(element, kind, ctx) {
+ 		};
+ 		case "text": return {
+ 			changes: withChildStackSpec([await nodeToTextNodeChange(element, {
++				measuredLines: element.childNodes.length === 1 && isTextNode(element.firstChild) ? ctx.measureTextLines?.(element.firstChild) : undefined,
+ 				guid,
+ 				parentGuid,
+ 				childIndex,
+@@ -6973,6 +7009,7 @@ async function walkNode(node, parentGuid, childIndex, inheritedProperties, ctx,
+ 			childIndex,
+ 			position: getElementPositionRelativeToParent(node),
+ 			inheritedProperties,
++			measureTextLines: ctx.measureTextLines,
+ 			layout: ctx.layout,
+ 			parentIsAutoLayout: parentStack.isAutoLayout,
+ 			childStackSpec: parentStack.childSpecs?.get(node),
+@@ -7017,6 +7054,7 @@ async function renderTextNode(textNode, parentGuid, childIndex, inheritedPropert
+ 		position: getTextPositionRelativeToParent(textNode),
+ 		size: getTextSize(textNode),
+ 		textContent: (textNode.textContent || "").trim(),
++		measuredLines: textNode.parentElement.childNodes.length === 1 ? ctx.measureTextLines?.(textNode) : undefined,
+ 		registerBlob: ctx.registerBlob,
+ 		inheritedProperties,
+ 		fontCache: ctx.fontCache
+@@ -7080,7 +7118,7 @@ const ROOT_RESERVED_GUIDS = 3;
+ function createFigmaConverter(config = {}) {
+ 	const fontLoader = config.fontLoader ?? createFontsourceLoader();
+ 	const imageLoader = config.imageLoader ?? createDirectImageLoader();
+-	const { classify } = config;
++	const { classify, measureTextLines } = config;
+ 	const layout = config.layout ?? "auto";
+ 	const traceEnabled = config.trace ?? false;
+ 	const fontCache = createFontCache(fontLoader);
+@@ -7103,6 +7141,7 @@ function createFigmaConverter(config = {}) {
+ 		} : void 0;
+ 		const walkContext = {
+ 			classify,
++			measureTextLines,
+ 			layout,
+ 			createGuid,
+ 			registerBlob: (blob) => blobManager.registerBlob(blob),

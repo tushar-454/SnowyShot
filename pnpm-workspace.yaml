@@ -16,5 +16,6 @@ minimumReleaseAgeExclude:
   - typescript-eslint@8.75.0
 
 patchedDependencies:
+  "@figit/dom-to-figma@0.2.4": patches/@figit__dom-to-figma@0.2.4.patch
   "@figit/fig-kiwi@0.2.0": patches/@figit__fig-kiwi@0.2.0.patch
 verifyDepsBeforeRun: false

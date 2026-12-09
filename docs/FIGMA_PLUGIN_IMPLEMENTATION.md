@@ -93,7 +93,7 @@ Hung font loads, stale 100% progress, unrecoverable cancel, hidden failed subtre
 - **Figit drops SVG shapes filled with `url(#gradient)`** and keeps `preserveAspectRatio="none"` SVGs at their viewBox size. This is why `offline.html` scores lowest. It is an engine limitation shared with the extension.
 - Many boxes are flattened to rectangles by the converter, so frame counts are lower than the DOM suggests.
 - Page JavaScript is not run; script-built layouts import as their static markup.
-- Web fonts are not fetched. Text uses the page's font if Figma has it, a mapped or fallback font otherwise; line breaks can differ.
+- Web fonts are not fetched. Text uses the page's font if Figma has it and a mapped or fallback font otherwise. Captured explicit breaks survive font substitution. Different metrics can introduce additional wraps in narrow layers.
 - Individual layers that fail in the Plugin API become a visible empty "(not imported)" frame with a warning.
 - Pages that build their layout with JavaScript are flagged "Added, but it may be incomplete"; scripts still do not run.
 
@@ -116,3 +116,9 @@ HTML imports inherit transparency, authored canvas fills, native blur and simple
 The plugin build ID and ZIP filename use the root `package.json` version. `pnpm zip:figma` produced `apps/figma-plugin/artifacts/snowyshot-figma-plugin-1.1.0.zip`. The five-file archive contains `1.1.0` build IDs in both the main and UI bundles, and its checksum matches the generated `.sha256` file.
 
 The plugin test harness uses the mock Figma API in Chrome. Figma Desktop installation and import verification remain open.
+
+## Browser text wraps in native imports
+
+HTML imports and extension archives carry captured wrap positions as explicit breaks in one editable text layer. The native importer recognizes the newline and uses the existing fixed-width, auto-height behavior. The HTML browser regression checks the narrow and wide notification titles, and the archive regression checks that the line break reaches the mock Figma text node at the stored width. Real Figma font substitution, rendering and resizing remain unverified.
+
+`pnpm test:figma` passed all 182 tests. Chrome 158.0.8127.107 passed 41 of 42 mock Playwright checks on the first run, including all offline, visual and benchmark cases. The hostile HTML test passed on rerun after its content assertion accounted for the captured line break. Its network, script and layer checks remain in place.

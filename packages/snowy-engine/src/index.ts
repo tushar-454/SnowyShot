@@ -38,6 +38,7 @@ import {
   type Scene,
 } from "./scene";
 import { Holder } from "./synthetic";
+import { measureTextLines } from "./text-lines";
 import { resolveDomPath } from "./trace";
 
 export { clipboardHtml } from "./clipboard";
@@ -360,6 +361,8 @@ export class SnowyEngine {
         analysis.bengaliFamilies,
       ),
       imageLoader: createImageLoader(policy),
+      measureTextLines: (text) =>
+        request.signal.aborted ? undefined : measureTextLines(text),
       classify(element, kind) {
         if (
           request.signal.aborted ||
@@ -1088,7 +1091,8 @@ function shapeText(
   const declared = Number.parseFloat(css.lineHeight);
   const perLine = !normal && declared > 0 ? declared : node.size.y / lines;
   // `line-height: normal` is the font's own spacing, not the converter's estimate.
-  if (normal) node.lineHeight = { value: perLine, units: "PIXELS" };
+  if (normal && node.textAutoResize !== "HEIGHT")
+    node.lineHeight = { value: perLine, units: "PIXELS" };
   if (!(ellipsis || clamped)) return;
   // Fit the layer to its container so Figma truncates where the browser did.
   const px = (value: string) => Number.parseFloat(value) || 0;

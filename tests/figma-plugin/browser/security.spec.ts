@@ -57,7 +57,9 @@ test("hostile HTML makes no network request, runs no script and imports only ine
     if (n.type === "TEXT") text.push(String(n.props.characters ?? ""));
   });
   expect(text.join("\n")).toContain("Visible heading");
-  expect(text.join("\n")).toContain("Paragraph stays");
+  expect(text.map((characters) => characters.replaceAll("\n", " "))).toContain(
+    "Paragraph stays",
+  );
   expect(JSON.stringify(await plugin.tree())).not.toMatch(
     /127\.0\.0\.1|javascript:|alert\(|file:\/\//,
   );

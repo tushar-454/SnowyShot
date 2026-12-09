@@ -54,6 +54,38 @@ test("with auto layout off only the single-child page wrapper keeps a layout mod
   expect(modes).toEqual([]);
 });
 
+test("HTML import preserves a wrapped notification title as editable text", async ({
+  plugin,
+}) => {
+  await plugin.start();
+  await plugin.importFile(fixture("../../fixtures/offline/text-wrap.html"));
+  await expect(done(plugin.ui)).toBeVisible({ timeout: 45_000 });
+  const titles: TreeNode[] = [];
+  walk(await plugin.tree(), (node) => {
+    if (
+      node.type === "TEXT" &&
+      String(node.props.characters).startsWith("Tonight:")
+    )
+      titles.push(node);
+  });
+  expect(titles).toMatchObject([
+    {
+      w: 284,
+      props: {
+        characters: "Tonight: Sheet-pan sausage &\npeppers",
+        textAutoResize: "HEIGHT",
+      },
+    },
+    {
+      props: {
+        characters: "Tonight: Sheet-pan sausage & peppers",
+        textAutoResize: "WIDTH_AND_HEIGHT",
+      },
+    },
+  ]);
+  expect(plugin.outbound).toEqual([]);
+});
+
 test("imports a transparent page with native glass, glows and timeline dots", async ({
   plugin,
 }) => {

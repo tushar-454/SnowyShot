@@ -96,8 +96,9 @@ describe(".snowyshot archives", () => {
   });
 
   it("imports the archive through the same session path as HTML", async () => {
+    const characters = "Sheet-pan sausage &\npeppers";
     const { bundle } = await readSnowyShotArchive(
-      await fileOf(capture("Hello")),
+      await fileOf(capture(characters)),
     );
     const figma = createMockFigma();
     const sent: MainMessage[] = [];
@@ -119,7 +120,19 @@ describe(".snowyshot archives", () => {
     } as never);
     await session.commit(job);
     expect(sent.at(-1)?.type).toBe("import.done");
-    expect(JSON.stringify(dump(figma.page))).toContain("Hello");
+    expect(dump(figma.page)).toMatchObject({
+      children: [
+        {
+          children: [
+            {
+              type: "TEXT",
+              w: 120,
+              props: { characters, textAutoResize: "HEIGHT" },
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it("rejects files that are not archives", async () => {

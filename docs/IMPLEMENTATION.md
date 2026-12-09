@@ -147,3 +147,13 @@ The root `package.json` supplies the version for the browser manifest, the exten
 Firefox ESR 153.8.0 rejected permanent installation of the release ZIP with `ERROR_SIGNEDSTATE_REQUIRED` and accepted the same ZIP as a temporary add-on. Mozilla's `web-ext lint` 10.9.0 found zero errors and ten bundle warnings about dynamic evaluation and HTML assignments.
 
 The manual signing workflow submits a tested release ZIP with the sources from its tag, verifies the returned XPI's payload, and attaches it with a checksum. The local workflow test stubbed the upload and checked that missing credentials, conflicting assets, missing signature metadata, and altered payloads are rejected. Live signing requires the maintainer's AMO credentials.
+
+## Browser text wraps in Figma exports
+
+The local Dinnerhaul notification wraps before `peppers` in Chrome. At a 1,280 px viewport, the old Kiwi export had a 283.75 × 45 px title layer with one baseline. Figit's fallback font metrics and wrap allowance put the full title on one line inside the two-line box.
+
+SnowyEngine measures where eligible plain horizontal text wraps in the browser. The pinned Figit patch uses those breaks to produce one editable, fixed-width, auto-height text layer with matching paragraph, glyph and baseline data. Captured breaks remain when the layer is widened. Mixed inline styles, ambiguous geometry and truncation continue through their existing paths. The extension and plugin share the same conversion, and the archive version stays at 1.
+
+Chrome 158.0.8127.107 reproduced the original wrap. The new Kiwi exports preserve `peppers` on line two with 22.5 px baseline spacing and the original 283.75 × 45 px title box in both layout modes. The local reference screenshot, payloads and decoded measurements are in `test-results/dinnerhaul-wrap/`. The offline notification fixture also covers a wider single-line title, normal line height, authored breaks, clamping and Unicode character offsets. Clipboard paste and widening in real Figma Design remain unverified.
+
+`pnpm check` passed all 248 tests. Chromium and Firefox production builds succeeded. Chrome passed 20 extension browser checks, four offline checks, two visual checks and 16 engine fidelity checks. Firefox ESR 153.8.0 passed both packaged add-on checks. The [Figma implementation record](FIGMA_PLUGIN_IMPLEMENTATION.md#browser-text-wraps-in-native-imports) records the mock verification.

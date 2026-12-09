@@ -158,6 +158,48 @@ test("captures self-contained files and an already loaded localhost page offline
   }
 });
 
+test("a packaged extension captures wrapped notification text offline", async ({
+  extension,
+}, testInfo) => {
+  const { context } = extension;
+  const outbound: string[] = [];
+  context.on("request", (request) => {
+    if (/^https?:/.test(request.url())) outbound.push(request.url());
+  });
+  await context.route(/^https?:/, (route) => route.abort());
+  await context.setOffline(true);
+  await extension.setFileAccess();
+  const page = await context.newPage();
+  await page.goto(
+    pathToFileURL(resolve("tests/fixtures/offline/text-wrap.html")).href,
+  );
+  await extension.open(page, "select");
+  await page.locator("#narrow").click({ position: { x: 6, y: 6 } });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Copied to Figma" }),
+  ).toBeVisible();
+  const archive = await archiveFrom(page);
+  await testInfo.attach("notification.snowyshot", {
+    body: Buffer.from(await archive.arrayBuffer()),
+    contentType: "application/zip",
+  });
+  const capture = await importCapture(archive);
+  const document = inspectClipboard(capture.bytes);
+  const native = toNativeScene(document as unknown as KiwiDocument);
+  expect(
+    native.nodes.filter(
+      (node) => node.type === "TEXT" && node.characters.startsWith("Tonight:"),
+    ),
+  ).toMatchObject([
+    {
+      characters: "Tonight: Sheet-pan sausage &\npeppers",
+      width: 284,
+      height: 45,
+    },
+  ]);
+  expect(outbound).toEqual([]);
+});
+
 test("editable Figma captures preserve transparent wrappers, glows and timeline dots offline", async ({
   extension,
 }, testInfo) => {

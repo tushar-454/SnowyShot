@@ -29,12 +29,113 @@ type Node = Record<string, unknown> & {
   fillPaints?: { type: string; visible?: boolean }[];
   effects?: { type: string }[];
   fontName?: { family: string };
-  textData?: { characters?: string };
+  textData?: { characters?: string; lines?: unknown[] };
+  size?: { x: number; y: number };
+  textAutoResize?: string;
+  derivedTextData?: {
+    baselines: {
+      firstCharacter: number;
+      endCharacter: number;
+      lineY: number;
+    }[];
+    glyphs: { firstCharacter: number }[];
+    logicalIndexToCharacterOffsetMap: number[];
+  };
   blendMode?: string;
 };
 
 const textOf = (node: Node) => node.textData?.characters ?? node.name ?? "";
 type Run = Awaited<ReturnType<typeof runEngine>>;
+
+test("notification titles retain their browser line breaks in the Kiwi export", async ({}, testInfo) => {
+  buildHarness();
+  const server = await serve();
+  const { browser, context } = await launch();
+  try {
+    const page = await openPage(
+      context,
+      `${server.origin}/offline/text-wrap.html`,
+    );
+    const inspectTitle = (selector: string) =>
+      page.locator(selector).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const range = el.ownerDocument.createRange();
+        range.selectNodeContents(el.firstChild!);
+        const tops = Array.from(range.getClientRects(), (rect) => rect.top);
+        return { width: box.width, height: box.height, tops };
+      });
+    const narrow = await inspectTitle("#narrow b");
+    const normal = await inspectTitle("#normal b");
+    expect(narrow.tops).toHaveLength(2);
+    expect(normal.tops).toHaveLength(2);
+    expect((await inspectTitle("#wide b")).tops).toHaveLength(1);
+    const first = "Tonight: Sheet-pan sausage &";
+    const wrapped = `${first}\npeppers`;
+    await page.screenshot({
+      path: testInfo.outputPath("browser-reference.png"),
+    });
+
+    for (const autoLayout of [true, false]) {
+      const run = await runEngine(page, { autoLayout });
+      writeFileSync(
+        testInfo.outputPath(autoLayout ? "auto.kiwi" : "absolute.kiwi"),
+        run.bytes,
+      );
+      const nodes = run.document.nodeChanges as unknown as Node[];
+      const texts = nodes.filter((node) => node.type === "TEXT");
+      const titles = texts.filter((node) =>
+        textOf(node).startsWith("Tonight:"),
+      );
+      expect(titles.map(textOf)).toEqual([wrapped, `${first} peppers`]);
+      const [title] = titles;
+      expect(title?.textAutoResize).toBe("HEIGHT");
+      expect(title?.size).toMatchObject({
+        x: expect.closeTo(narrow.width, 2),
+        y: expect.closeTo(narrow.height, 2),
+      });
+      expect(title?.textData?.lines).toHaveLength(2);
+      expect(title?.derivedTextData?.baselines).toMatchObject([
+        { firstCharacter: 0, endCharacter: first.length, lineY: 0 },
+        {
+          firstCharacter: first.length + 1,
+          endCharacter: wrapped.length,
+          lineY: narrow.tops[1]! - narrow.tops[0]!,
+        },
+      ]);
+      const normalTitle = texts.find((node) =>
+        textOf(node).startsWith("Normal line height"),
+      );
+      expect(normalTitle?.textAutoResize).toBe("HEIGHT");
+      expect(normalTitle?.derivedTextData?.baselines[1]?.lineY).toBeCloseTo(
+        normal.tops[1]! - normal.tops[0]!,
+      );
+      expect(
+        texts.find((node) => textOf(node).startsWith("A long notification")),
+      ).toMatchObject({ textTruncation: "ENDING", maxLines: 1 });
+      expect(texts.map(textOf)).toContain(
+        "Authored first line\nAuthored second line",
+      );
+      const unicode = texts.find((node) => textOf(node).startsWith("Wrap🍲"));
+      const unicodeText = unicode ? textOf(unicode) : "";
+      expect(unicodeText).toContain("\n");
+      expect(unicodeText.replaceAll("\n", "")).toBe("Wrap🍲betweenGraphemes");
+      expect(unicode?.derivedTextData?.baselines[1]?.firstCharacter).toBe(
+        unicodeText.indexOf("\n") + 1,
+      );
+      const indices = unicode?.derivedTextData?.glyphs.map(
+        (glyph) => glyph.firstCharacter,
+      );
+      expect(indices).toContain(unicodeText.indexOf("b"));
+      expect(indices).not.toContain(unicodeText.indexOf("🍲") + 1);
+      expect(
+        unicode?.derivedTextData?.logicalIndexToCharacterOffsetMap,
+      ).toHaveLength(unicodeText.length);
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
 
 test.describe("stress page", () => {
   let nodes: Node[];

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Notification text wrapping</title>
+    <style>
+      body {
+        margin: 24px;
+        font:
+          15px/22.5px "SnowyShot Fixture Missing",
+          monospace;
+      }
+      .notification {
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 400px;
+        margin-bottom: 12px;
+        padding: 12px 14px;
+        border-radius: 18px;
+        background: #fff4ea;
+      }
+      .notification > span {
+        flex: none;
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: #ff6b4a;
+      }
+      .notification div {
+        flex: 1;
+        min-width: 0;
+      }
+      .notification b {
+        display: block;
+      }
+      .notification time {
+        flex: none;
+        align-self: flex-start;
+        width: 26px;
+        font-size: 12px;
+      }
+      #wide {
+        width: 480px;
+      }
+      #normal {
+        line-height: normal;
+      }
+      #authored {
+        white-space: pre-line;
+      }
+      #clamped {
+        display: -webkit-box;
+        width: 140px;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 1;
+      }
+      #unicode {
+        width: 100px;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <section aria-label="Notification titles">
+      <article class="notification" id="narrow">
+        <span></span>
+        <div>
+          <b>Tonight: Sheet-pan sausage &amp; peppers</b>
+          <small>30 min. You have everything.</small>
+        </div>
+        <time>4pm</time>
+      </article>
+      <article class="notification" id="wide">
+        <span></span>
+        <div>
+          <b>Tonight: Sheet-pan sausage &amp; peppers</b>
+          <small>30 min. You have everything.</small>
+        </div>
+        <time>4pm</time>
+      </article>
+      <article class="notification" id="normal">
+        <span></span>
+        <div>
+          <b>Normal line height also wraps this title</b>
+          <small>Subtitle below the title</small>
+        </div>
+        <time>5pm</time>
+      </article>
+      <p id="clamped">A long notification that stops after the first line</p>
+      <p id="authored">Authored first line&#10;Authored second line</p>
+      <p id="unicode">Wrap🍲betweenGraphemes</p>
+    </section>
+  </body>
+</html>
